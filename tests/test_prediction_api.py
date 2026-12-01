@@ -1,0 +1,161 @@
+import base64
+import io
+import json
+
+import numpy as np
+import pytest
+import torch
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+from src.dataset_ms import preprocess_multispectral_array
+from src.model import SmallCNN
+
+
+def _image_payload(channels=13, layout="CHW"):
+    shape = (
+        (channels, 64, 64)
+        if layout == "CHW"
+        else (64, 64, channels)
+    )
+    buffer = io.BytesIO()
+    np.save(buffer, np.zeros(shape, dtype=np.float32), allow_pickle=False)
+    return {
+        "image_base64": base64.b64encode(buffer.getvalue()).decode("ascii"),
+        "layout": layout,
+    }
+
+
+def _write_controlled_checkpoint(path):
+    classes = ["class_a", "class_b"]
+    model = SmallCNN(num_classes=len(classes), in_channels=13)
+    with torch.no_grad():
+        for parameter in model.parameters():
+            parameter.zero_()
+        model.head[-1].bias[1] = 2.0
+
+    torch.save(
+        {
+            "model_state_dict": model.state_dict(),
+            "classes": classes,
+            "num_channels": 13,
+            "model_name": "SmallCNN",
+        },
+        path,
+    )
+
+
+def _configure_monitor(monkeypatch, tmp_path):
+    monkeypatch.setenv(
+        "EUROSAT_MS_PREDICTION_LOG_PATH",
+        str(tmp_path / "predictions.jsonl"),
+    )
+    monkeypatch.delenv("EUROSAT_MS_CHECKPOINT_PATH", raising=False)
+
+
+def test_api_preprocessing_preserves_training_scale_and_shape():
+    raw_image = np.full((13, 64, 64), 5000, dtype=np.float32)
+
+    tensor = preprocess_multispectral_array(raw_image, num_channels=13)
+
+    assert tensor.shape == (13, 64, 64)
+    assert tensor.dtype == torch.float32
+    assert torch.all(tensor == 0.5)
+
+
+def test_health_and_prediction_when_checkpoint_is_missing(
+    monkeypatch, tmp_path
+):
+    _configure_monitor(monkeypatch, tmp_path)
+    with TestClient(create_app()) as client:
+        health = client.get("/health")
+        assert health.status_code == 200
+        assert health.json()["model_loaded"] is False
+        assert health.json()["status"] == "degraded"
+
+        prediction = client.post("/predict", json=_image_payload())
+        assert prediction.status_code == 503
+        monitor = client.get("/monitor/status")
+        assert monitor.status_code == 200
+        assert monitor.json()["predictions_in_window"] == 0
+
+
+def test_health_when_configured_checkpoint_file_is_missing(
+    monkeypatch, tmp_path
+):
+    _configure_monitor(monkeypatch, tmp_path)
+    monkeypatch.setenv(
+        "EUROSAT_MS_CHECKPOINT_PATH",
+        str(tmp_path / "missing-checkpoint.pth"),
+    )
+
+    with TestClient(create_app()) as client:
+        response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json()["model_loaded"] is False
+    assert "Checkpoint not found" in response.json()["detail"]
+
+
+def test_predict_rejects_non_13_band_input(monkeypatch, tmp_path):
+    _configure_monitor(monkeypatch, tmp_path)
+    with TestClient(create_app()) as client:
+        response = client.post("/predict", json=_image_payload(channels=3))
+
+    assert response.status_code == 422
+
+
+def test_predict_rejects_invalid_base64_or_non_npy_payload(
+    monkeypatch, tmp_path
+):
+    _configure_monitor(monkeypatch, tmp_path)
+    with TestClient(create_app()) as client:
+        invalid_base64 = client.post(
+            "/predict",
+            json={"image_base64": "not-base64!", "layout": "CHW"},
+        )
+        invalid_npy = client.post(
+            "/predict",
+            json={
+                "image_base64": base64.b64encode(b"not an npy file").decode(
+                    "ascii"
+                ),
+                "layout": "CHW",
+            },
+        )
+
+    assert invalid_base64.status_code == 422
+    assert invalid_npy.status_code == 422
+
+
+def test_inference_uses_checkpoint_weights_and_logs_prediction(
+    monkeypatch, tmp_path
+):
+    _configure_monitor(monkeypatch, tmp_path)
+    checkpoint_path = tmp_path / "controlled-test-checkpoint.pth"
+    _write_controlled_checkpoint(checkpoint_path)
+    monkeypatch.setenv("EUROSAT_MS_CHECKPOINT_PATH", str(checkpoint_path))
+
+    with TestClient(create_app()) as client:
+        health = client.get("/health")
+        assert health.json()["model_loaded"] is True
+
+        response = client.post("/predict", json=_image_payload())
+        assert response.status_code == 200
+        result = response.json()
+
+        assert result["predicted_class"] == "class_b"
+        assert result["confidence"] == pytest.approx(0.880797, rel=1e-5)
+        assert result["low_confidence"] is False
+        assert set(result["probabilities"]) == {"class_a", "class_b"}
+        assert sum(result["probabilities"].values()) == pytest.approx(1.0)
+
+        status = client.get("/monitor/status").json()
+        assert status["predictions_in_window"] == 1
+        assert status["latest_predictions"][0]["predicted_class"] == "class_b"
+
+    log_path = tmp_path / "predictions.jsonl"
+    record = json.loads(log_path.read_text(encoding="utf-8").strip())
+    assert record["predicted_class"] == "class_b"
+    assert record["confidence"] == pytest.approx(0.880797, rel=1e-5)
+    assert record["timestamp"]

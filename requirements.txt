@@ -12,3 +12,8 @@ rasterio
 pytest
 ipykernel
 joblib
+fastapi>=0.110
+pydantic>=2,<3
+uvicorn
+streamlit
+httpx

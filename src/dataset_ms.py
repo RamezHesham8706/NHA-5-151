@@ -183,6 +183,36 @@ def load_multispectral_image(path):
     return image
 
 
+def preprocess_multispectral_array(image, num_channels=13):
+    """Apply the training pipeline's value checks and scaling to a CHW array."""
+    image = np.asarray(image, dtype=np.float32)
+
+    if image.ndim != 3:
+        raise ValueError(
+            f"Expected a 3D multispectral image, got shape {image.shape}"
+        )
+    if image.shape[0] != num_channels:
+        raise ValueError(
+            f"Expected {num_channels} channels, got {image.shape[0]}"
+        )
+    if image.size == 0:
+        raise ValueError("Multispectral image cannot be empty.")
+    if not np.isfinite(image).all():
+        raise ValueError("Image contains NaN or infinite values.")
+    if image.min() < 0:
+        raise ValueError("Unexpected negative pixel values.")
+
+    # Scale raw Sentinel-2 reflectance if necessary. Values in [0, 1]
+    # remain unchanged, matching the existing training path.
+    if image.max() > 1.0:
+        image = image / 10000.0
+
+    image = np.clip(image, 0.0, 1.0)
+    return torch.from_numpy(
+        np.ascontiguousarray(image, dtype=np.float32)
+    )
+
+
 # Collect image paths and labels
 
 def discover_samples(data_dir):
