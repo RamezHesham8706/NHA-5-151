@@ -38,6 +38,13 @@ exploratory analysis, and local MLflow experiment tracking.
 | `train.py` | Train and evaluate the EuroSAT RGB image classifier (`models/land_type_classifier.pt`) with MLflow logging |
 | `src/train.py` | Train the 13-band multispectral `SmallCNN` baseline with AdamW, checkpoint selection, early stopping, and MLflow logging |
 | `src/evaluate.py` | Evaluate the saved multispectral checkpoint on the held-out test split with `validate_checkpoint()` contract checks |
+| `configs/hierarchical_config.json` | Hierarchy specification mapping the 10 EuroSAT classes into 7 Level 1 categories and 2 Level 2 sub-models (`agriculture`, `water`) |
+| `src/hierarchical_config.py` | Hierarchy taxonomy constants (`MAIN_CLASSES`, `AGRICULTURE_CLASSES`, `WATER_CLASSES`) and config validation/I/O helpers |
+| `src/hierarchical_dataset.py` | Leakage-free stratified/persisted-split data loaders for `main`, `agriculture`, `water`, and `fine` stages |
+| `src/train_hierarchical.py` | Independently train the 13-band Level 1 Main, Level 2A Agriculture, and Level 2B Water `SmallCNN` models |
+| `src/evaluate_hierarchical.py` | Evaluate each hierarchical stage, Level 3 end-to-end routing, and per-class/overall comparison against the baseline |
+| `src/hierarchical_predict.py` | Level 3 integrated predictor (`HierarchicalPredictor`) and CLI entrypoint for single-image inference |
+| `app/` | FastAPI prediction API (`app/main.py`, `app/schemas.py`, `app/inference.py`, `app/monitoring.py`) and Streamlit UI (`app/streamlit_app.py`) supporting flat and hierarchical modes |
 | `src/test_dataset.py` | Quick sanity check for the multispectral loaders and saved splits |
 | `src/plot_metrics.py` | Plot training and validation loss/accuracy curves from `outputs/baseline/metrics.csv` |
 | `API_DESIGN.md` | Proposed prediction REST API endpoints (`GET /health`, `POST /predict`) and payload formats (design only) |
@@ -47,6 +54,7 @@ exploratory analysis, and local MLflow experiment tracking.
 | `notebooks/02_data_exploration_eurosat_ms.ipynb` | Extended multispectral EDA: 300-file audit, RGB composites, individual bands, histograms, and single-image correlation |
 | `notebooks/02_pca_analysis.ipynb` | 3-phase Incremental PCA analysis, 2D class scatter visualization, and 4-channel `PCASmallCNN` experiment |
 | `notebooks/03_ndvi_per_image.ipynb` | Full-dataset (27,000-image) per-image NDVI distribution and ROC/AUC class-pair separability analysis |
+| `notebooks/04_hierarchical_classification.ipynb` | Interactive walkthrough for hierarchical training, evaluation/comparison, and Level 3 single-image prediction |
 | `data/processed/splits.csv` | Saved multispectral 70/15/15 train/val/test assignments (`18,900 / 4,050 / 4,050`, paths relative to the dataset root) |
 | `docs/walaa_milestone1.md` | Milestone 1 RGB split validation and class balance record |
 | `outputs/` | Exported exploration tables/charts, historical MS baseline & evaluation artifacts, PCA Phase 1–2 artifacts, and RGB comparison runs (`outputs/architecture_comparison/`) |
@@ -258,6 +266,30 @@ python src/plot_metrics.py
 > Treat these recorded numbers as historical until re-trained and verified
 > locally.
 
+## Hierarchical Multispectral Classification (Level 1 + Sub-models)
+
+To reduce confusion between visually similar agricultural categories (`AnnualCrop`, `Pasture`, `PermanentCrop`) and water categories (`River`, `SeaLake`), the 13-band multispectral pipeline includes a two-level hierarchical classifier configured in [`configs/hierarchical_config.json`](configs/hierarchical_config.json):
+
+- **Level 1 (`main`, 7 classes):** `Agriculture` (`AnnualCrop`, `Pasture`, `PermanentCrop`), `Forest`, `HerbaceousVegetation`, `Highway`, `Industrial`, `Residential`, and `Water` (`River`, `SeaLake`).
+- **Level 2A (`agriculture`, 3 classes):** Specialized `SmallCNN` trained only on `AnnualCrop`, `Pasture`, and `PermanentCrop`.
+- **Level 2B (`water`, 2 classes):** Specialized `SmallCNN` trained only on `River` and `SeaLake`.
+- **Level 3 (Integrated Prediction):** Routes `Agriculture` predictions to the Agriculture sub-model, `Water` predictions to the Water sub-model, preserves direct predictions for the remaining 5 classes, and computes calibrated 10-class joint probabilities.
+
+All three models reuse `src/dataset_ms.py` preprocessing (`64×64×13`, `[0, 1]` scaling, spatial-only training augmentation) and the exact persisted `data/processed/splits.csv` train/validation/test partitions to prevent data leakage.
+
+```bash
+# Train Level 1 Main, Level 2A Agriculture, and Level 2B Water models
+python -u -m src.train_hierarchical --data-dir data/raw/EuroSAT_MS
+
+# Evaluate all stages, end-to-end Level 3 routing, and baseline comparison
+python -u -m src.evaluate_hierarchical --data-dir data/raw/EuroSAT_MS
+
+# Predict one 13-band GeoTIFF or .npy patch
+python -m src.hierarchical_predict --input data/raw/EuroSAT_MS/EuroSAT_MS/PermanentCrop/PermanentCrop_1.tif
+```
+
+To serve the hierarchical pipeline through the FastAPI and Streamlit apps (`app/main.py`, `app/streamlit_app.py`), set `EUROSAT_MS_HIERARCHICAL_CONFIG_PATH=configs/hierarchical_config.json` before starting `uvicorn` (existing `EUROSAT_MS_CHECKPOINT_PATH` flat-model serving remains unchanged).
+
 ## PCA dimensionality reduction (13 -> 4 bands)
 
 `notebooks/02_pca_analysis.ipynb` evaluates pixel-level Incremental PCA fitted
@@ -316,6 +348,7 @@ Then open a notebook under `notebooks/`:
 - `02_data_exploration_eurosat_ms.ipynb`: 300-file MS audit, RGB composites, 13 individual band plots, band histograms, 30-image/class spectral signatures, single-image pixel correlation, and sample NDVI
 - `02_pca_analysis.ipynb`: Incremental PCA fitting, 2D visualization, and 4-channel `PCASmallCNN` training/comparison
 - `03_ndvi_per_image.ipynb`: Full-dataset per-image NDVI statistics and vegetation-vs-crop ROC/AUC analysis
+- `04_hierarchical_classification.ipynb`: Hierarchical Level 1 + Agriculture/Water sub-model training, evaluation, and Level 3 inference
 
 EuroSAT contains 27,000 labeled 64×64 images across 10 classes (`AnnualCrop`,
 `Forest`, `HerbaceousVegetation`, `Highway`, `Industrial`, `Pasture`,
@@ -552,6 +585,7 @@ required):
 - `test_model_wiring.py`: `in_channels` pass-through, 13-band `SmallCNN`, offline ResNet-18, `validate_checkpoint()` guards
 - `test_architecture_shortlist.py`: One-batch training for `cnn`/`resnet18`/`vgg16`, feature freezing, 224×224 pretrained loaders, RGB split manifests, evaluation metrics
 - `test_tracking.py` & `test_train_tracking.py`: MLflow parameter/metric/history/artifact logging, `--no-tracking`, and best-effort error resilience
+- `test_hierarchical.py`: Hierarchy config validation, leakage-free stage splits, Level 3 routing and probability calibration, synthetic end-to-end train/eval, and FastAPI hierarchical mode
 
 ## Outputs & Final Report
 
