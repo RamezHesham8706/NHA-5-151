@@ -17,7 +17,7 @@
 
 Automated land-cover classification from multispectral Earth observation imagery is essential for urban planning, agricultural monitoring, water resource management, and environmental assessment. This project implements a complete, reproducible deep learning and exploratory data analysis system for land-cover classification on the **EuroSAT** dataset (derived from European Space Agency Sentinel-2 imagery), supporting both **3-channel RGB** and **13-band multispectral (MS)** GeoTIFF inputs across 10 land-cover classes (27,000 labeled 64×64 pixel patches).
 
-The implemented system covers data acquisition (`src/download_eurosat.py`), image preprocessing and dark-object haze subtraction (`src/preprocessing.py`, `src/preprocessing_ms.py`), deterministic class-stratified 70/15/15 splitting (`18,900` train / `4,050` validation / `4,050` test) with leakage prevention (`src/dataset.py`, `src/dataset_ms.py`, `src/split_data.py`), exploratory spectral and NDVI analysis (`notebooks/01_data_exploration_eurosat_ms.ipynb`, `notebooks/02_data_exploration_eurosat_ms.ipynb`, `notebooks/03_ndvi_per_image.ipynb`, `src/compute_band_correlation.py`), RGB architecture benchmarking (`src/architecture_experiments.py`), 13-band multispectral convolutional baseline training and contract-guarded evaluation (`src/train.py`, `src/evaluate.py`), pixel-level Incremental PCA dimensionality reduction (`notebooks/02_pca_analysis.ipynb`), and local MLflow experiment tracking (`src/tracking.py`).
+The implemented system covers data acquisition (`src/download_eurosat.py`), image preprocessing and dark-object haze subtraction (`src/preprocessing.py`, `src/preprocessing_ms.py`), deterministic class-stratified 70/15/15 splitting (`18,900` train / `4,050` validation / `4,050` test) with leakage prevention (`src/dataset.py`, `src/dataset_ms.py`, `src/split_data.py`), exploratory spectral and NDVI analysis (`notebooks/01_data_exploration_eurosat_ms.ipynb`, `notebooks/02_data_exploration_eurosat_ms.ipynb`, `notebooks/03_ndvi_per_image.ipynb`, `src/compute_band_correlation.py`), RGB architecture benchmarking (`src/architecture_experiments.py`), 13-band multispectral convolutional baseline training and contract-guarded evaluation (`src/train.py`, `src/evaluate.py`), **a two-level hierarchical classification pipeline with specialized Agriculture and Water sub-models (`src/hierarchical_config.py`, `src/hierarchical_dataset.py`, `src/train_hierarchical.py`, `src/evaluate_hierarchical.py`, `src/hierarchical_predict.py`)**, pixel-level Incremental PCA dimensionality reduction (`notebooks/02_pca_analysis.ipynb`), FastAPI/Streamlit inference serving (`app/`), and local MLflow experiment tracking (`src/tracking.py`).
 
 Across recorded experimental artifacts in the repository:
 - On **EuroSAT RGB** (5 epochs, seed 42), ImageNet-pretrained **ResNet-18 (frozen features)** achieved **92.57%** test accuracy (**92.20%** macro F1) while updating only `5,130` of `11,181,642` parameters, outperforming scratch `SmallCNN` (**87.70%** test accuracy, `289,194` parameters), scratch ResNet-18 (**70.81%**), and scratch VGG-16 (**65.46%**).
@@ -66,6 +66,10 @@ The project adopts a dual-track methodology separating **3-channel RGB** and **1
 4. **Incremental PCA Compression:**
    - Fit `StandardScaler` and `IncrementalPCA` in image batches (`batch_size=8` images = `32,768` pixels/batch) exclusively on the `18,900` training images (`splits.csv`).
    - Select `K = 4` components capturing `95.15%` cumulative variance (`69.23%` channel reduction) and train a 4-channel `PCASmallCNN` on the identical train/val/test partition.
+5. **Two-Level Hierarchical Classification (Main + Specialized Sub-models):**
+   - **Level 1 (`main`, 7 broad classes):** Consolidates visually overlapping agricultural classes (`AnnualCrop`, `Pasture`, `PermanentCrop` $\rightarrow$ `Agriculture`) and water classes (`River`, `SeaLake` $\rightarrow$ `Water`) while retaining the remaining 5 classes (`Forest`, `HerbaceousVegetation`, `Highway`, `Industrial`, `Residential`) directly.
+   - **Level 2 (`agriculture` & `water` sub-models):** Trains dedicated 3-class (`AnnualCrop`, `Pasture`, `PermanentCrop`) and 2-class (`River`, `SeaLake`) `SmallCNN(in_channels=13)` models strictly inside the same `splits.csv` partitions.
+   - **Level 3 (Integrated Routing & Serving):** Routes Level 1 `Agriculture` and `Water` predictions to their specialized sub-models, preserves direct Level 1 predictions for all other categories, and produces calibrated 10-class joint probabilities in both CLI (`src/hierarchical_predict.py`) and FastAPI/Streamlit (`app/`).
 
 ---
 
@@ -93,13 +97,14 @@ flowchart LR
 
 | Layer | Modules / Paths | Responsibility |
 | --- | --- | --- |
-| Configuration & Spec | `src/aoi_config.py`, `API_DESIGN.md` | Egypt AOI bounding boxes & band specs; proposed `/health` & `/predict` JSON API |
+| Configuration & Spec | `src/aoi_config.py`, `configs/hierarchical_config.json`, `API_DESIGN.md` | Egypt AOI specs; 2-level hierarchy config (`7` main + `3` agriculture + `2` water); REST API schema |
 | Acquisition & Prep | `src/download_eurosat.py`, `src/preprocessing.py`, `src/preprocessing_ms.py` | Zenodo download/unzip, DOS haze removal, resize, `.npy` export |
-| Data & Splits | `src/dataset.py`, `src/split_data.py`, `src/dataset_ms.py`, `src/test_dataset.py` | Stratified 70/15/15 loaders, CSV manifest validation, 13-band `rasterio` loading |
+| Data & Splits | `src/dataset.py`, `src/split_data.py`, `src/dataset_ms.py`, `src/hierarchical_dataset.py`, `src/test_dataset.py` | Stratified 70/15/15 loaders, leakage-free stage subsetting, CSV manifest validation, 13-band `rasterio` loading |
 | Models | `src/model.py` | `SmallCNN`, `VGG16Classifier` (`VGG16Config`), `ResNet-18`, `build_model()` |
-| Training & Eval | `train.py`, `src/architecture_experiments.py`, `src/train.py`, `src/evaluate.py`, `src/plot_metrics.py` | Training loops, early stopping, `validate_checkpoint()`, confusion matrices, plots |
-| Analysis & Tracking | `src/compute_band_correlation.py`, `src/tracking.py`, `notebooks/*.ipynb` | Train-only band correlation, MLflow logging (`mlruns/`), EDA, PCA, NDVI ROC/AUC |
-| Verification | `tests/test_*.py` | 8 test files (36 unit/integration tests on synthetic & monkeypatched fixtures) |
+| Training & Eval | `train.py`, `src/architecture_experiments.py`, `src/train.py`, `src/evaluate.py`, `src/train_hierarchical.py`, `src/evaluate_hierarchical.py`, `src/plot_metrics.py` | Baseline and hierarchical training loops, early stopping, `validate_checkpoint()`, confusion matrices, baseline comparison |
+| Serving & Inference | `src/hierarchical_predict.py`, `app/main.py`, `app/inference.py`, `app/model_service.py`, `app/schemas.py`, `app/monitoring.py`, `app/streamlit_app.py` | Level 3 integrated predictor, FastAPI prediction service (flat & hierarchical), drift/confidence monitoring, Streamlit UI |
+| Analysis & Tracking | `src/compute_band_correlation.py`, `src/tracking.py`, `notebooks/*.ipynb` | Train-only band correlation, MLflow logging (`mlruns/`), EDA, PCA, NDVI ROC/AUC, hierarchical notebook |
+| Verification | `tests/test_*.py` | Synthetic & monkeypatched unit/integration tests (including `tests/test_hierarchical.py`) |
 
 ---
 
@@ -147,6 +152,10 @@ Both pipelines enforce two-stage `train_test_split(..., stratify=..., random_sta
 ### 8.5 Incremental PCA Pipeline (`notebooks/02_pca_analysis.ipynb`)
 
 To avoid fitting on test data or exceeding memory (`27,000 × 64 × 64 × 13` floats ≈ 5.7 GB), Phase 1 streams the `18,900` training images in batches of 8 (`32,768` pixels/batch), scales reflectance by `1/10000.0`, fits `StandardScaler.partial_fit()` followed by `IncrementalPCA(n_components=13).partial_fit()`, and persists `scaler.pkl` and `pca_transformer.pkl` under `outputs/pca/phase1/`. Phase 3 transforms each 13×64×64 image pixel-wise into the first **4 principal components** (`4 × 64 × 64`) on the fly in `PCAEuroSATDataset` and trains `PCASmallCNN` (identical architecture to `SmallCNN` with `in_channels=4`) using `AdamW(lr=1e-3, weight_decay=1e-4)` and `patience=5`.
+
+### 8.6 Hierarchical Classification Pipeline (`src/train_hierarchical.py`, `src/evaluate_hierarchical.py`, `src/hierarchical_predict.py`)
+
+To mitigate class confusion among agricultural classes (`AnnualCrop`, `Pasture`, `PermanentCrop`) and water classes (`River`, `SeaLake`), `src/hierarchical_config.py` and `configs/hierarchical_config.json` partition the 10 actual EuroSAT classes into 7 Level 1 categories (`Agriculture`, `Forest`, `HerbaceousVegetation`, `Highway`, `Industrial`, `Residential`, `Water`) plus two Level 2 sub-models (`agriculture`: 3 classes; `water`: 2 classes). `src/hierarchical_dataset.py` derives stage subsets strictly from `data/processed/splits.csv` (`assert_disjoint_splits()` ensures zero cross-split leakage: `5,250 / 1,125 / 1,125` for Agriculture and `3,850 / 825 / 825` for Water) and reuses `EuroSATMSDataset` (`64×64×13` inputs, `/10000.0` scaling, spatial-only flips/rotations). At inference (`HierarchicalPredictor`), Level 1 routes `Agriculture` and `Water` predictions to their specialized sub-models while preserving direct predictions for the remaining 5 classes, and FastAPI (`app/main.py` via `EUROSAT_MS_HIERARCHICAL_CONFIG_PATH`) + Streamlit (`app/streamlit_app.py`) expose routing metadata alongside backward-compatible flat serving.
 
 ---
 
@@ -239,6 +248,11 @@ Let's also check all experimental configurations evaluated across the repository
 - **Per-image NDVI (`outputs/ndvi_by_class.csv`, `outputs/ndvi_separation.csv`):** `Forest` (`0.713`) and `Pasture` (`0.654`) exhibit high positive mean NDVI, crops and herbaceous vegetation cluster around `0.372–0.385`, built-up/industrial areas sit lower (`0.223–0.340`), and `SeaLake` is strongly negative (`-0.253`). Single-feature NDVI ROC/AUC achieves `0.988` (`Forest vs PermanentCrop`), `0.960` (`Forest vs AnnualCrop`), `0.951` (`Pasture vs PermanentCrop`), and `0.913` (`Pasture vs AnnualCrop`), confirming strong vegetation-vs-crop signal alongside distributional overlap that requires full spatial-spectral CNN features.
 - **Band Correlation (`reports/tables/sample_band_correlation.csv`):** Single-image pixel correlation (`AnnualCrop_1.tif`) showed high collinearity within visible bands (`B02–B04`, `r = 0.93–0.96`) and within red-edge/NIR (`B06–B08, B8A`, `r = 0.98–0.998`), directly motivating the Incremental PCA experiment. Dataset-level correlation (`src/compute_band_correlation.py`) is implemented and tested on synthetic fixtures, pending execution on the real dataset.
 
+### 11.4 Hierarchical Classification Implementation Status
+
+- **Implemented & Verified:** The 2-level hierarchical pipeline (`configs/hierarchical_config.json`, `src/hierarchical_config.py`, `src/hierarchical_dataset.py`, `src/train_hierarchical.py`, `src/evaluate_hierarchical.py`, `src/hierarchical_predict.py`, `notebooks/04_hierarchical_classification.ipynb`, `tests/test_hierarchical.py`, and hierarchical mode in `app/`) is implemented and verified at the syntax/config/schema/split-integrity level (`data/processed/splits.csv`).
+- **Pending Real-Data Execution:** Because `data/raw/EuroSAT_MS`, trained `.pth` checkpoints, and GPU/PyTorch dependencies were absent in the local workspace, real-dataset training (`src.train_hierarchical`) and held-out comparison (`src.evaluate_hierarchical`) remain to be executed locally before reporting empirical accuracy/F1 deltas against the `93.85%` baseline.
+
 ---
 
 ## 12. Challenges and Solutions
@@ -272,7 +286,7 @@ This project demonstrates a disciplined, modular deep learning pipeline for Sent
 **Recommended Future Work:**
 1. **Multispectral Transfer Learning:** Adapt `ResNet-18` / `ResNet-50` first convolutional layers (`in_channels=13` or `4` PCA channels) and benchmark on `data/processed/splits.csv` with the same seed and multi-seed validation.
 2. **Productionize PCA & Inference API:** Port `IncrementalPCA` preprocessing from `notebooks/02_pca_analysis.ipynb` into `src/`, add CLI arguments to `src/evaluate.py`, and implement the `GET /health` and `POST /predict` service specified in `API_DESIGN.md`.
-3. **Real-Data Verification & Cleanup:** Re-run `src/compute_band_correlation.py`, `src/train.py`, `src/evaluate.py`, and `notebooks/01_data_exploration_eurosat_ms.ipynb` (with corrected `B8A`-last labels) in a complete `.venv` environment with all `requirements.txt` packages installed.
+3. **Real-Data Verification & Hierarchical Benchmarking:** Re-run `src/compute_band_correlation.py`, `src/train.py`, `src/evaluate.py`, `src/train_hierarchical.py`, `src/evaluate_hierarchical.py`, and `notebooks/01_data_exploration_eurosat_ms.ipynb` (with corrected `B8A`-last labels) in a complete `.venv` environment with all `requirements.txt` packages installed, then record the empirical baseline-vs-hierarchical deltas.
 4. **Egypt AOI Domain Adaptation:** Connect `src/aoi_config.py` to Copernicus Data Space / STAC APIs and fine-tune/evaluate models on labeled Egyptian land-cover patches (Nile Delta, Cairo, Aswan, Fayoum).
 
 ---
