@@ -36,12 +36,18 @@ class PredictionResponse(BaseModel):
     confidence: float
     low_confidence: bool
     probabilities: dict[str, float]
+    model_mode: Literal["flat", "hierarchical"] = "flat"
+    main_category: str | None = None
+    main_confidence: float | None = None
+    routed_submodel: str | None = None
+    submodel_confidence: float | None = None
 
 
 class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     model_loaded: bool
     detail: str | None = None
+    model_mode: Literal["flat", "hierarchical"] | None = None
 
 
 class PredictionRecord(BaseModel):
