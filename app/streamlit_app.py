@@ -109,6 +109,20 @@ if st.button("Predict", disabled=not model_available or uploaded is None):
         )
         st.subheader(result["predicted_class"])
         st.metric("Confidence", f"{result['confidence']:.1%}")
+        if result.get("model_mode") == "hierarchical" and result.get("main_category"):
+            route_text = (
+                f"Level 1: **{result['main_category']}** "
+                f"({result['main_confidence']:.1%})"
+            )
+            if result.get("routed_submodel"):
+                route_text += (
+                    f" → Level 2 ({result['routed_submodel']} sub-model): "
+                    f"**{result['predicted_class']}** "
+                    f"({result['submodel_confidence']:.1%})"
+                )
+            else:
+                route_text += " → Direct Level 1 class (no sub-model routing)"
+            st.info(route_text)
         st.bar_chart(
             {
                 "class": list(result["probabilities"]),
