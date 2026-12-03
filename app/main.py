@@ -3,7 +3,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 
-from app.inference import decode_multispectral_npy, load_predictor
+from app.inference import (
+    ModelContractError,
+    decode_multispectral_npy,
+    load_predictor,
+)
 from app.monitoring import PredictionMonitor
 from app.schemas import (
     HealthResponse,
@@ -11,26 +15,39 @@ from app.schemas import (
     PredictionRequest,
     PredictionResponse,
 )
+from src.hierarchical_predict import load_hierarchical_predictor
 
 
 CHECKPOINT_ENV = "EUROSAT_MS_CHECKPOINT_PATH"
+HIERARCHICAL_CONFIG_ENV = "EUROSAT_MS_HIERARCHICAL_CONFIG_PATH"
 
 
 @asynccontextmanager
 async def lifespan(application):
     application.state.predictor = None
     application.state.model_error = None
+    application.state.model_mode = None
     application.state.monitor = PredictionMonitor.from_environment()
 
+    hierarchical_config = os.getenv(HIERARCHICAL_CONFIG_ENV)
     checkpoint_path = os.getenv(CHECKPOINT_ENV)
-    if not checkpoint_path:
+    if hierarchical_config:
+        try:
+            application.state.predictor = load_hierarchical_predictor(
+                config_path=hierarchical_config
+            )
+            application.state.model_mode = "hierarchical"
+        except (FileNotFoundError, ModelContractError, RuntimeError, ValueError) as exc:
+            application.state.model_error = str(exc)
+    elif not checkpoint_path:
         application.state.model_error = (
             f"{CHECKPOINT_ENV} is not set; predictions are unavailable."
         )
     else:
         try:
             application.state.predictor = load_predictor(checkpoint_path)
-        except FileNotFoundError as exc:
+            application.state.model_mode = "flat"
+        except (FileNotFoundError, ModelContractError) as exc:
             application.state.model_error = str(exc)
 
     yield
@@ -51,6 +68,7 @@ def create_app():
             status="ok" if model_loaded else "degraded",
             model_loaded=model_loaded,
             detail=request.app.state.model_error,
+            model_mode=request.app.state.model_mode,
         )
 
     @application.post("/predict", response_model=PredictionResponse)
@@ -88,6 +106,11 @@ def create_app():
                 < request.app.state.monitor.low_confidence_threshold
             ),
             probabilities=result.probabilities,
+            model_mode=request.app.state.model_mode or "flat",
+            main_category=getattr(result, "main_category", None),
+            main_confidence=getattr(result, "main_confidence", None),
+            routed_submodel=getattr(result, "routed_submodel", None),
+            submodel_confidence=getattr(result, "submodel_confidence", None),
         )
 
     @application.get(
