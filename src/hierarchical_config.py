@@ -1,13 +1,3 @@
-"""Hierarchy definitions and configuration helpers for EuroSAT-MS.
-
-Defines the 2-level class taxonomy built strictly from the 10 actual EuroSAT
-classes in ``src.dataset_ms.CLASS_NAMES``:
-- Level 1 (Main): 7 broad classes (Agriculture, Forest, HerbaceousVegetation,
-  Highway, Industrial, Residential, Water)
-- Level 2A (Agriculture sub-model): AnnualCrop, Pasture, PermanentCrop
-- Level 2B (Water sub-model): River, SeaLake
-"""
-
 import json
 from pathlib import Path
 
