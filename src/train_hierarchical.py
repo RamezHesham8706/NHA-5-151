@@ -32,7 +32,7 @@ def _compute_class_weights(train_loader, num_classes, device):
         counts[label] += 1.0
     if torch.any(counts <= 0):
         raise ValueError(
-            "Every class in the training split must have at least one sample."
+            
         )
     weights = counts.sum() / (num_classes * counts)
     return weights.to(device)
@@ -78,7 +78,7 @@ def _log_stage_to_mlflow(stage, args, summary, history, device, artifact_paths):
             run_name=f"hierarchical-{stage}",
         )
         print(f"[{stage}] MLflow run logged", flush=True)
-    except Exception as error:  # noqa: BLE001 - never discard finished training
+    except Exception as error: 
         print(
             f"WARNING: MLflow logging failed for stage {stage!r} ({error!r}). "
             "Training artifacts were still saved.",
@@ -87,7 +87,7 @@ def _log_stage_to_mlflow(stage, args, summary, history, device, artifact_paths):
 
 
 def train_stage(stage, data_dir, output_dir, args, device):
-    """Train and save one hierarchical stage ('main', 'agriculture', or 'water')."""
+    
     set_seed(args.seed)
     stage_dir = output_dir / stage
     stage_dir.mkdir(parents=True, exist_ok=True)
@@ -289,7 +289,7 @@ def train_stage(stage, data_dir, output_dir, args, device):
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
         description=(
-            "Train hierarchical EuroSAT-MS models (Main + Agriculture + Water)."
+            
         )
     )
     parser.add_argument(
