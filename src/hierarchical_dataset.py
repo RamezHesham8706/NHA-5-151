@@ -1,11 +1,3 @@
-"""Leakage-free dataset and DataLoader builders for hierarchical EuroSAT-MS.
-
-Reuses ``src.dataset_ms`` for image discovery, 13-band GeoTIFF/.npy reading,
-reflectance normalization, spatial-only augmentation, and persisted split I/O
-so that Level 1 (Main) and Level 2 (Agriculture / Water) models train and
-evaluate on the exact same train/validation/test partition.
-"""
-
 from pathlib import Path
 
 import numpy as np
@@ -53,7 +45,6 @@ STAGE_SPECS = {
 
 
 def resolve_or_create_splits(samples, data_dir, splits_path=None, seed=42):
-    """Load persisted 70/15/15 splits or create stratified splits once."""
     if splits_path is not None and Path(splits_path).is_file():
         train_idx, val_idx, test_idx = load_splits(
             samples,
@@ -91,7 +82,6 @@ def resolve_or_create_splits(samples, data_dir, splits_path=None, seed=42):
 
 
 def assert_disjoint_splits(samples, train_idx, val_idx, test_idx):
-    """Verify zero index or file-path overlap between train, val, and test."""
     train_set = set(int(i) for i in train_idx)
     val_set = set(int(i) for i in val_idx)
     test_set = set(int(i) for i in test_idx)
@@ -124,11 +114,6 @@ def build_stage_samples_and_splits(
     test_idx,
     stage,
 ):
-    """Filter and remap dataset samples for a given hierarchy stage.
-
-    All indices are filtered strictly within their original split so no
-    validation or test sample can ever leak into a sub-model's training set.
-    """
     if stage not in STAGE_SPECS:
         raise ValueError(
             f"Unknown hierarchy stage {stage!r}; expected one of {sorted(STAGE_SPECS)}"
@@ -187,7 +172,6 @@ def get_hierarchical_loaders(
     num_channels=13,
     splits_path=None,
 ):
-    """Build train/val/test DataLoaders for ``main``, ``agriculture``, ``water``, or ``fine``."""
     resolved_dir = resolve_data_dir(data_dir)
     samples, _ = discover_samples(resolved_dir)
     train_idx, val_idx, test_idx = resolve_or_create_splits(
