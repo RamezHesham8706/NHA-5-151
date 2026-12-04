@@ -62,7 +62,6 @@ def validate_hierarchy_definition(
     submodel_classes=SUBMODEL_CLASSES,
     main_to_submodel=MAIN_TO_SUBMODEL,
 ):
-    """Validate that the hierarchy forms an exact partition of fine classes."""
     fine_set = set(fine_classes)
     if len(fine_set) != len(fine_classes) or not fine_classes:
         raise ValueError("fine_classes must be non-empty and unique.")
@@ -115,7 +114,6 @@ def build_hierarchical_config(
     image_size=64,
     seed=42,
 ):
-    """Build a serializable configuration dict for the hierarchical pipeline."""
     validate_hierarchy_definition()
     output_dir = Path(output_dir)
     splits_path = Path(splits_path)
@@ -160,7 +158,6 @@ def build_hierarchical_config(
 
 
 def save_hierarchical_config(config, path=DEFAULT_HIERARCHICAL_CONFIG_PATH):
-    """Write hierarchical configuration JSON to disk."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as file:
@@ -169,7 +166,6 @@ def save_hierarchical_config(config, path=DEFAULT_HIERARCHICAL_CONFIG_PATH):
 
 
 def load_hierarchical_config(path=DEFAULT_HIERARCHICAL_CONFIG_PATH):
-    """Load and validate a hierarchical configuration JSON file."""
     path = Path(path).expanduser()
     if not path.is_file():
         raise FileNotFoundError(
@@ -202,7 +198,6 @@ def load_hierarchical_config(path=DEFAULT_HIERARCHICAL_CONFIG_PATH):
 
 
 def resolve_config_path(raw_path, base_dir=PROJECT_ROOT):
-    """Resolve a path from hierarchical config relative to project root."""
     path = Path(raw_path).expanduser()
     if path.is_absolute():
         return path
