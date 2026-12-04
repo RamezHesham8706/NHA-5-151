@@ -1,17 +1,3 @@
-"""Level 3 integrated hierarchical prediction pipeline for EuroSAT-MS.
-
-Pipeline steps:
-1. Receive a 13-band Sentinel-2 image (64x64 CHW or file path).
-2. Preprocess with the exact training scaling/validation contract.
-3. Pass through the Level 1 Main Classification Model (7 broad categories).
-4. Route Agriculture -> Level 2A Agriculture Sub-model (AnnualCrop/Pasture/PermanentCrop).
-5. Route Water -> Level 2B Water Sub-model (River/SeaLake).
-6. Preserve direct predictions for all other categories and return full probabilities.
-
-Run from the project root:
-    python -m src.hierarchical_predict --input path/to/image.tif
-"""
-
 import argparse
 import json
 import sys
