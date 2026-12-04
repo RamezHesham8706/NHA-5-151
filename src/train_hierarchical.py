@@ -1,9 +1,3 @@
-"""Train the hierarchical EuroSAT-MS models (Main + Agriculture + Water).
-
-Run from the project root:
-    python -u -m src.train_hierarchical --data-dir data/raw/EuroSAT_MS
-"""
-
 import argparse
 import csv
 import sys
