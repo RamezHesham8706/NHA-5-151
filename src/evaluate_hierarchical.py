@@ -128,7 +128,7 @@ def compute_metrics_bundle(
     title,
     extra_summary=None,
 ):
-    """Compute classification report, confusion matrix, and summary JSON."""
+    
     y_true = np.asarray(y_true, dtype=np.int64)
     y_pred = np.asarray(y_pred, dtype=np.int64)
     if y_true.size == 0 or y_true.shape != y_pred.shape:
@@ -186,7 +186,7 @@ def evaluate_single_model(
     title,
     extra_summary=None,
 ):
-    """Evaluate one classifier checkpoint on its test loader."""
+   
     criterion = torch.nn.CrossEntropyLoss()
     y_true = []
     y_pred = []
@@ -231,7 +231,7 @@ def evaluate_integrated_hierarchy(
     device,
     output_dir,
 ):
-    """Run Level 3 end-to-end hierarchical prediction on the 10-class test split."""
+    
     fine_classes = list(FINE_CLASSES)
     main_classes = list(MAIN_CLASSES)
     agri_classes = list(AGRICULTURE_CLASSES)
@@ -259,7 +259,7 @@ def evaluate_integrated_hierarchy(
             main_logits = main_model(images)
             batch_main_preds = main_logits.argmax(dim=1).cpu().tolist()
 
-            # Prepare index masks for Level 2 sub-models
+            
             agri_positions = [
                 i for i, pred in enumerate(batch_main_preds) if pred == agri_idx
             ]
