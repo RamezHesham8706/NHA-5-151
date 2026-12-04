@@ -1,13 +1,3 @@
-"""Hierarchy definitions and configuration helpers for EuroSAT-MS.
-
-Defines the 2-level class taxonomy built strictly from the 10 actual EuroSAT
-classes in ``src.dataset_ms.CLASS_NAMES``:
-- Level 1 (Main): 7 broad classes (Agriculture, Forest, HerbaceousVegetation,
-  Highway, Industrial, Residential, Water)
-- Level 2A (Agriculture sub-model): AnnualCrop, Pasture, PermanentCrop
-- Level 2B (Water sub-model): River, SeaLake
-"""
-
 import json
 from pathlib import Path
 
@@ -72,7 +62,7 @@ def validate_hierarchy_definition(
     submodel_classes=SUBMODEL_CLASSES,
     main_to_submodel=MAIN_TO_SUBMODEL,
 ):
-    """Validate that the hierarchy forms an exact partition of fine classes."""
+   
     fine_set = set(fine_classes)
     if len(fine_set) != len(fine_classes) or not fine_classes:
         raise ValueError("fine_classes must be non-empty and unique.")
@@ -125,7 +115,7 @@ def build_hierarchical_config(
     image_size=64,
     seed=42,
 ):
-    """Build a serializable configuration dict for the hierarchical pipeline."""
+   
     validate_hierarchy_definition()
     output_dir = Path(output_dir)
     splits_path = Path(splits_path)
