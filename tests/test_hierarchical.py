@@ -1,5 +1,3 @@
-"""Synthetic regression tests for the hierarchical EuroSAT-MS pipeline."""
-
 import base64
 import io
 import json
