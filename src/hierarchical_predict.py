@@ -172,7 +172,6 @@ class HierarchicalPredictor:
         )
 
     def predict_file(self, image_path):
-        """Load a GeoTIFF/.npy/.npz file and run hierarchical prediction."""
         image_chw = load_multispectral_image(image_path)
         return self.predict(image_chw)
 
