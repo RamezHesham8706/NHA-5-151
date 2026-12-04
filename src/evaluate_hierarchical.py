@@ -1,9 +1,3 @@
-"""Evaluate hierarchical EuroSAT-MS models and compare against the baseline.
-
-Run from the project root:
-    python -u -m src.evaluate_hierarchical --data-dir data/raw/EuroSAT_MS
-"""
-
 import argparse
 import csv
 import json
