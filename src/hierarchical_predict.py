@@ -84,7 +84,7 @@ def _softmax_dict(model, tensor_bchw, classes):
 
 
 class HierarchicalPredictor:
-    """Two-level hierarchical classifier (Main -> Agriculture / Water)."""
+  
 
     def __init__(
         self,
@@ -110,7 +110,7 @@ class HierarchicalPredictor:
         self.device = torch.device(device)
 
     def predict(self, image_chw):
-        """Predict fine-grained land cover for one CHW multispectral array."""
+
         image_tensor = preprocess_multispectral_array(
             image_chw,
             num_channels=self.num_channels,
@@ -147,8 +147,7 @@ class HierarchicalPredictor:
             predicted_class = main_category
             submodel_confidence = None
 
-        # Combine Level 1 and Level 2 probabilities into a calibrated 10-class
-        # distribution summing to 1.0 across all original dataset classes.
+
         joint_probabilities = {}
         p_agri = main_probs["Agriculture"]
         p_water = main_probs["Water"]
@@ -185,7 +184,7 @@ def load_hierarchical_predictor(
     water_checkpoint=None,
     device="cpu",
 ):
-    """Load the config and all three validated hierarchical checkpoints."""
+    
     config = load_hierarchical_config(config_path)
     config_dir = Path(config_path).expanduser().resolve().parent
 
