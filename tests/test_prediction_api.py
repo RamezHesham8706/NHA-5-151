@@ -7,6 +7,7 @@ import pytest
 import torch
 from fastapi.testclient import TestClient
 
+from app.inference import convert_multispectral_tiff_to_npy
 from app.main import create_app
 from src.dataset_ms import preprocess_multispectral_array
 from src.model import SmallCNN
@@ -24,6 +25,21 @@ def _image_payload(channels=13, layout="CHW"):
         "image_base64": base64.b64encode(buffer.getvalue()).decode("ascii"),
         "layout": layout,
     }
+
+
+def _tif_bytes(image):
+    import rasterio
+
+    with rasterio.MemoryFile() as memory_file:
+        with memory_file.open(
+            driver="GTiff",
+            height=image.shape[1],
+            width=image.shape[2],
+            count=image.shape[0],
+            dtype=image.dtype,
+        ) as dataset:
+            dataset.write(image)
+        return memory_file.read()
 
 
 def _write_controlled_checkpoint(path):
@@ -61,6 +77,16 @@ def test_api_preprocessing_preserves_training_scale_and_shape():
     assert tensor.shape == (13, 64, 64)
     assert tensor.dtype == torch.float32
     assert torch.all(tensor == 0.5)
+
+
+def test_geotiff_conversion_produces_prediction_ready_npy_bytes():
+    image = np.full((13, 64, 64), 5000, dtype=np.uint16)
+
+    converted = convert_multispectral_tiff_to_npy(_tif_bytes(image))
+    decoded = np.load(io.BytesIO(converted), allow_pickle=False)
+
+    assert converted.startswith(b"\x93NUMPY")
+    np.testing.assert_array_equal(decoded, image)
 
 
 def test_health_and_prediction_when_checkpoint_is_missing(
@@ -140,7 +166,18 @@ def test_inference_uses_checkpoint_weights_and_logs_prediction(
         health = client.get("/health")
         assert health.json()["model_loaded"] is True
 
-        response = client.post("/predict", json=_image_payload())
+        converted_tiff = convert_multispectral_tiff_to_npy(
+            _tif_bytes(np.zeros((13, 64, 64), dtype=np.float32))
+        )
+        response = client.post(
+            "/predict",
+            json={
+                "image_base64": base64.b64encode(converted_tiff).decode(
+                    "ascii"
+                ),
+                "layout": "CHW",
+            },
+        )
         assert response.status_code == 200
         result = response.json()
 

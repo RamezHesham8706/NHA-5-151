@@ -67,6 +67,22 @@ def decode_multispectral_npy(image_base64, layout):
     return image
 
 
+def convert_multispectral_tiff_to_npy(tiff_bytes):
+    from rasterio.errors import RasterioIOError
+    from rasterio.io import MemoryFile
+
+    try:
+        with MemoryFile(tiff_bytes) as memory_file:
+            with memory_file.open() as dataset:
+                image = dataset.read()
+    except RasterioIOError as exc:
+        raise ValueError("The uploaded file is not a readable GeoTIFF.") from exc
+
+    npy_buffer = BytesIO()
+    np.save(npy_buffer, image, allow_pickle=False)
+    return npy_buffer.getvalue()
+
+
 class ModelPredictor:
     def __init__(self, model, classes):
         self.model = model

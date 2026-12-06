@@ -8,6 +8,8 @@ import urllib.request
 import numpy as np
 import streamlit as st
 
+from app.inference import convert_multispectral_tiff_to_npy
+
 
 DEFAULT_API_URL = os.getenv(
     "EUROSAT_MS_API_URL",
@@ -57,8 +59,8 @@ def _show_monitoring(api_url):
 st.set_page_config(page_title="EuroSAT-MS Predictor")
 st.title("EuroSAT-MS Multispectral Prediction")
 st.caption(
-    "Upload a NumPy .npy array in the same band order used for training. "
-    "RGB images are not accepted or converted."
+    "Upload a NumPy .npy array or a 13-band GeoTIFF in the same band order "
+    "used for training. RGB images are not accepted or converted."
 )
 
 api_url = st.text_input("Prediction API URL", value=DEFAULT_API_URL).rstrip("/")
@@ -80,19 +82,35 @@ except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
 
 _show_monitoring(api_url)
 
-layout = st.selectbox("Array layout", options=("CHW", "HWC"))
-uploaded = st.file_uploader("Upload a 13-band .npy file", type=("npy",))
+layout = st.selectbox("Array layout (for .npy uploads)", options=("CHW", "HWC"))
+uploaded = st.file_uploader(
+    "Upload a 13-band .npy or GeoTIFF file",
+    type=("npy", "tif", "tiff"),
+)
 
-if st.button("Predict", disabled=not model_available or uploaded is None):
+if (
+    st.button("Predict", disabled=not model_available or uploaded is None)
+    and uploaded is not None
+):
     try:
-        image = np.load(io.BytesIO(uploaded.getvalue()), allow_pickle=False)
+        input_bytes = uploaded.getvalue()
+        input_layout = layout
+        if uploaded.name.lower().endswith((".tif", ".tiff")):
+            input_bytes = convert_multispectral_tiff_to_npy(input_bytes)
+            input_layout = "CHW"
+
+        image = np.load(io.BytesIO(input_bytes), allow_pickle=False)
         if not isinstance(image, np.ndarray):
             raise ValueError("Upload a single NumPy .npy array, not an archive.")
         if image.dtype.kind not in "iuf":
             raise ValueError("The array must contain numeric values.")
-        if not _valid_shape(image, layout):
-            expected = "(13, 64, 64)" if layout == "CHW" else "(64, 64, 13)"
-            raise ValueError(f"Expected {layout} shape {expected}.")
+        if not _valid_shape(image, input_layout):
+            expected = (
+                "(13, 64, 64)"
+                if input_layout == "CHW"
+                else "(64, 64, 13)"
+            )
+            raise ValueError(f"Expected {input_layout} shape {expected}.")
         if not np.isfinite(image).all():
             raise ValueError("The array contains NaN or infinite values.")
         if image.min() < 0:
@@ -102,9 +120,9 @@ if st.button("Predict", disabled=not model_available or uploaded is None):
             f"{api_url}/predict",
             {
                 "image_base64": base64.b64encode(
-                    uploaded.getvalue()
+                    input_bytes
                 ).decode("ascii"),
-                "layout": layout,
+                "layout": input_layout,
             },
         )
         st.subheader(result["predicted_class"])
