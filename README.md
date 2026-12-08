@@ -77,7 +77,7 @@ python src/download_eurosat.py             # RGB  -> data/raw/EuroSAT_RGB
 python src/download_eurosat.py --kind ms   # 13-band -> data/raw/EuroSAT_MS
 ```
 
-Data comes from [Zenodo record 7711810](https://zenodo.org/records/7711810). Raw data and checkpoints (`*.pth`, `*.pt`) are git-ignored; only `data/processed/splits.csv` is tracked so everyone uses the same split.
+Data comes from [Zenodo record 7711810](https://zenodo.org/records/7711810). Raw data and generated checkpoints (`*.pth`, `*.pt`) are git-ignored, except the epoch-5 baseline checkpoint at `outputs/baseline/best_model.pth`, which is included for API inference. Only `data/processed/splits.csv` is tracked so everyone uses the same split.
 
 ### 2. Preprocess (optional)
 
@@ -137,6 +137,11 @@ export EUROSAT_MS_HIERARCHICAL_CONFIG_PATH=configs/hierarchical_config.json
 uvicorn app.main:app --reload          # http://127.0.0.1:8000/docs
 streamlit run app/streamlit_app.py     # UI (uses EUROSAT_MS_API_URL)
 ```
+
+The API requires either a valid flat-model checkpoint or a hierarchical config
+whose referenced checkpoints exist. Startup fails if the required artifact is
+missing or invalid. Without `EUROSAT_MS_CHECKPOINT_PATH`, the flat API loads
+`outputs/baseline/best_model.pth` by default.
 
 | Endpoint | Description |
 | --- | --- |

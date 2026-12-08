@@ -10,6 +10,7 @@ venv/
 *.npy
 *.pt
 *.pth
+!outputs/baseline/best_model.pth
 *.h5
 data/raw/*
 data/interim/*

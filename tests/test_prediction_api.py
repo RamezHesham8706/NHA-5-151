@@ -7,6 +7,7 @@ import pytest
 import torch
 from fastapi.testclient import TestClient
 
+import app.main as api_main
 from app.inference import convert_multispectral_tiff_to_npy
 from app.main import create_app
 from src.dataset_ms import preprocess_multispectral_array
@@ -67,6 +68,14 @@ def _configure_monitor(monkeypatch, tmp_path):
         str(tmp_path / "predictions.jsonl"),
     )
     monkeypatch.delenv("EUROSAT_MS_CHECKPOINT_PATH", raising=False)
+    monkeypatch.delenv("EUROSAT_MS_HIERARCHICAL_CONFIG_PATH", raising=False)
+
+
+def _configure_api(monkeypatch, tmp_path):
+    _configure_monitor(monkeypatch, tmp_path)
+    checkpoint_path = tmp_path / "test-checkpoint.pth"
+    _write_controlled_checkpoint(checkpoint_path)
+    monkeypatch.setenv("EUROSAT_MS_CHECKPOINT_PATH", str(checkpoint_path))
 
 
 def test_api_preprocessing_preserves_training_scale_and_shape():
@@ -89,24 +98,37 @@ def test_geotiff_conversion_produces_prediction_ready_npy_bytes():
     np.testing.assert_array_equal(decoded, image)
 
 
-def test_health_and_prediction_when_checkpoint_is_missing(
+def test_api_startup_uses_default_checkpoint_when_environment_is_unset(
     monkeypatch, tmp_path
 ):
     _configure_monitor(monkeypatch, tmp_path)
+    checkpoint_path = tmp_path / "default-checkpoint.pth"
+    _write_controlled_checkpoint(checkpoint_path)
+    monkeypatch.setattr(api_main, "DEFAULT_CHECKPOINT_PATH", checkpoint_path)
+
     with TestClient(create_app()) as client:
-        health = client.get("/health")
-        assert health.status_code == 200
-        assert health.json()["model_loaded"] is False
-        assert health.json()["status"] == "degraded"
+        response = client.get("/health")
 
-        prediction = client.post("/predict", json=_image_payload())
-        assert prediction.status_code == 503
-        monitor = client.get("/monitor/status")
-        assert monitor.status_code == 200
-        assert monitor.json()["predictions_in_window"] == 0
+    assert response.status_code == 200
+    assert response.json()["model_loaded"] is True
 
 
-def test_health_when_configured_checkpoint_file_is_missing(
+def test_api_startup_requires_default_checkpoint_when_environment_is_unset(
+    monkeypatch, tmp_path
+):
+    _configure_monitor(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        api_main,
+        "DEFAULT_CHECKPOINT_PATH",
+        tmp_path / "missing-default-checkpoint.pth",
+    )
+
+    with pytest.raises(FileNotFoundError, match="Checkpoint not found"):
+        with TestClient(create_app()):
+            pass
+
+
+def test_api_startup_requires_configured_checkpoint_file(
     monkeypatch, tmp_path
 ):
     _configure_monitor(monkeypatch, tmp_path)
@@ -115,16 +137,13 @@ def test_health_when_configured_checkpoint_file_is_missing(
         str(tmp_path / "missing-checkpoint.pth"),
     )
 
-    with TestClient(create_app()) as client:
-        response = client.get("/health")
-
-    assert response.status_code == 200
-    assert response.json()["model_loaded"] is False
-    assert "Checkpoint not found" in response.json()["detail"]
+    with pytest.raises(FileNotFoundError, match="Checkpoint not found"):
+        with TestClient(create_app()):
+            pass
 
 
 def test_predict_rejects_non_13_band_input(monkeypatch, tmp_path):
-    _configure_monitor(monkeypatch, tmp_path)
+    _configure_api(monkeypatch, tmp_path)
     with TestClient(create_app()) as client:
         response = client.post("/predict", json=_image_payload(channels=3))
 
@@ -134,7 +153,7 @@ def test_predict_rejects_non_13_band_input(monkeypatch, tmp_path):
 def test_predict_rejects_invalid_base64_or_non_npy_payload(
     monkeypatch, tmp_path
 ):
-    _configure_monitor(monkeypatch, tmp_path)
+    _configure_api(monkeypatch, tmp_path)
     with TestClient(create_app()) as client:
         invalid_base64 = client.post(
             "/predict",

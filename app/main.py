@@ -1,10 +1,10 @@
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 
 from app.inference import (
-    ModelContractError,
     decode_multispectral_npy,
     load_predictor,
 )
@@ -20,6 +20,12 @@ from src.hierarchical_predict import load_hierarchical_predictor
 
 CHECKPOINT_ENV = "EUROSAT_MS_CHECKPOINT_PATH"
 HIERARCHICAL_CONFIG_ENV = "EUROSAT_MS_HIERARCHICAL_CONFIG_PATH"
+DEFAULT_CHECKPOINT_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "outputs"
+    / "baseline"
+    / "best_model.pth"
+)
 
 
 @asynccontextmanager
@@ -32,23 +38,15 @@ async def lifespan(application):
     hierarchical_config = os.getenv(HIERARCHICAL_CONFIG_ENV)
     checkpoint_path = os.getenv(CHECKPOINT_ENV)
     if hierarchical_config:
-        try:
-            application.state.predictor = load_hierarchical_predictor(
-                config_path=hierarchical_config
-            )
-            application.state.model_mode = "hierarchical"
-        except (FileNotFoundError, ModelContractError, RuntimeError, ValueError) as exc:
-            application.state.model_error = str(exc)
-    elif not checkpoint_path:
-        application.state.model_error = (
-            f"{CHECKPOINT_ENV} is not set; predictions are unavailable."
+        application.state.predictor = load_hierarchical_predictor(
+            config_path=hierarchical_config
         )
+        application.state.model_mode = "hierarchical"
     else:
-        try:
-            application.state.predictor = load_predictor(checkpoint_path)
-            application.state.model_mode = "flat"
-        except (FileNotFoundError, ModelContractError) as exc:
-            application.state.model_error = str(exc)
+        application.state.predictor = load_predictor(
+            checkpoint_path or DEFAULT_CHECKPOINT_PATH
+        )
+        application.state.model_mode = "flat"
 
     yield
 
