@@ -2,11 +2,17 @@ import base64
 import io
 import json
 import os
+import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import numpy as np
 import streamlit as st
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 from app.inference import convert_multispectral_tiff_to_npy
 
