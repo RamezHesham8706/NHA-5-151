@@ -43,6 +43,22 @@ class PredictionResponse(BaseModel):
     submodel_confidence: float | None = None
 
 
+class BandInfluenceItem(BaseModel):
+    band: str
+    label: str
+    wavelength_nm: int
+    resolution_m: int
+    drop: float
+
+
+class BandInfluenceResponse(BaseModel):
+    predicted_class: str
+    confidence: float
+    method: Literal["mean_occlusion"] = "mean_occlusion"
+    forward_passes: int
+    bands: list[BandInfluenceItem]
+
+
 class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     model_loaded: bool

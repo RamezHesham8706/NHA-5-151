@@ -4,12 +4,15 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 
+from app.band_influence import compute_band_influence
 from app.inference import (
     decode_multispectral_npy,
     load_predictor,
 )
 from app.monitoring import PredictionMonitor
 from app.schemas import (
+    BandInfluenceItem,
+    BandInfluenceResponse,
     HealthResponse,
     MonitorStatusResponse,
     PredictionRequest,
@@ -109,6 +112,51 @@ def create_app():
             main_confidence=getattr(result, "main_confidence", None),
             routed_submodel=getattr(result, "routed_submodel", None),
             submodel_confidence=getattr(result, "submodel_confidence", None),
+        )
+
+    @application.post("/explain", response_model=BandInfluenceResponse)
+    def explain(payload: PredictionRequest, request: Request):
+        """Per-band influence for one tile: 1 + 13 forward passes, no gradients.
+
+        This does not touch the monitoring window. /predict stays the single
+        place a prediction is recorded.
+        """
+        try:
+            image = decode_multispectral_npy(
+                payload.image_base64,
+                payload.layout,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        predictor = request.app.state.predictor
+        if predictor is None:
+            raise HTTPException(
+                status_code=503,
+                detail=request.app.state.model_error
+                or "Prediction model is unavailable.",
+            )
+
+        try:
+            report = compute_band_influence(predictor, image)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        return BandInfluenceResponse(
+            predicted_class=report.predicted_class,
+            confidence=report.confidence,
+            method=report.method,
+            forward_passes=report.forward_passes,
+            bands=[
+                BandInfluenceItem(
+                    band=band.band,
+                    label=band.label,
+                    wavelength_nm=band.wavelength_nm,
+                    resolution_m=band.resolution_m,
+                    drop=band.drop,
+                )
+                for band in report.bands
+            ],
         )
 
     @application.get(
