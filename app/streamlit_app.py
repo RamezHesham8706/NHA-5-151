@@ -24,6 +24,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from app.band_influence import BAND_DETAILS, BAND_ORDER
 from app.inference import convert_multispectral_tiff_to_npy
 from src.dataset_ms import SENTINEL2_BAND_ORDER
 
@@ -53,11 +54,18 @@ html, body, [class*="st-"], .stApp {
   font-family: Inter, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-.stApp { background: #FAF8F3; color: #17251F; }
+.stApp, [data-testid="stAppViewContainer"] { background: #FAF8F3 !important; color: #17251F !important; }
+.stApp, .stApp * { color-scheme: light; }
+.stMarkdown, .stMarkdown p, .stMarkdown li, .stMarkdown h1, .stMarkdown h2,
+.stMarkdown span, .stMarkdown div { color: #17251F; }
+[data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label { color: #98A29B !important; }
 header[data-testid="stHeader"], #MainMenu, footer { display: none; }
-.block-container { padding: 0.1rem 2.6rem 0.2rem; max-width: 1480px; }
-[data-testid="stVerticalBlock"] { gap: 0.45rem; }
-[data-testid="stHorizontalBlock"] { gap: 1.4rem; }
+.block-container { padding: 0.3rem 2.6rem 0.4rem; max-width: 1480px; }
+[data-testid="stVerticalBlock"] { gap: 1rem !important; }
+[data-testid="stHorizontalBlock"] { gap: 1.25rem !important; }
+/* Streamlit pulls every markdown block up by 16px; that was closing the gap
+   between the cards, so neutralise it here. */
+[data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
 .mono { font-variant-numeric: tabular-nums; }
 .card { background: #fff; border: 1px solid #EAE5D9; border-radius: 18px;
   box-shadow: 0 1px 2px rgba(23,37,31,.04), 0 12px 28px -22px rgba(23,37,31,.2); }
@@ -78,15 +86,15 @@ header[data-testid="stHeader"], #MainMenu, footer { display: none; }
 .status.warn i { background: #B9722F; }
 
 /* hero */
-.hero { padding: 10px 18px; display: flex; gap: 16px; }
-.tilebox { width: 94px; flex: none; }
-.tilebox img { width: 94px; height: 94px; border-radius: 12px; display: block;
+.hero { padding: 14px 22px; display: flex; gap: 20px; }
+.tilebox { width: 86px; flex: none; }
+.tilebox img { width: 86px; height: 86px; border-radius: 12px; display: block;
   image-rendering: pixelated; }
 .tilebox .f { font-size: 11px; font-weight: 600; margin-top: 8px; word-break: break-all; }
 .tilebox .m { font-size: 9px; color: #8B948D; margin-top: 2px; }
 .mid { flex: 1; min-width: 0; }
 .eyebrow { font-size: 9.5px; font-weight: 700; letter-spacing: .16em; color: #B9722F; }
-.hero h1 { font-size: 34px; font-weight: 600; letter-spacing: -.03em; line-height: 1.05;
+.hero h1 { font-size: 28px; font-weight: 600; letter-spacing: -.03em; line-height: 1.05;
   margin: 6px 0 0; }
 .line { font-size: 11.5px; color: #5C6A63; margin-top: 6px; }
 .line b { color: #17251F; font-weight: 600; }
@@ -116,7 +124,7 @@ header[data-testid="stHeader"], #MainMenu, footer { display: none; }
 .stat span { display: block; font-size: 10px; color: #8B948D; margin-top: 1px; }
 
 /* cards */
-.pad { padding: 10px 18px; }
+.pad { padding: 12px 22px; }
 .ch { display: flex; align-items: baseline; margin-bottom: 7px; }
 .ch h2 { font-size: 12.5px; font-weight: 600; margin: 0; }
 .ch span { margin-left: auto; font-size: 10px; color: #98A29B; }
@@ -126,21 +134,24 @@ header[data-testid="stHeader"], #MainMenu, footer { display: none; }
 .bh h2 { font-size: 13px; font-weight: 600; margin: 0; }
 .bh .note { margin-left: auto; font-size: 10px; color: #98A29B; }
 .bh .note b { color: #5C6A63; font-weight: 600; }
-.strip { display: flex; gap: 8px; margin-top: 8px; }
+.strip { display: flex; gap: 9px; margin-top: 9px; }
 .bcell { flex: 1; min-width: 0; }
 .bcell .v { font-size: 11.5px; font-weight: 600; margin-bottom: 5px; }
-.bcell .sw { height: 26px; border-radius: 6px; border: 1px solid rgba(23,37,31,.07); }
+.bcell .sw { height: 22px; border-radius: 6px; border: 1px solid rgba(23,37,31,.07); }
 .bcell .n { font-size: 10.5px; font-weight: 600; margin-top: 6px; }
 .bcell .d { font-size: 9px; color: #98A29B; margin-top: 1px; white-space: nowrap; }
-.legend { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 10px;
+.lg { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 9.5px;
+  color: #8B948D; }
+.lg .ramp { width: 88px; height: 6px; border-radius: 3px; }
+.legend { display: flex; align-items: center; gap: 10px; margin-top: 7px; font-size: 10px;
   color: #98A29B; }
 .legend .ramp { width: 130px; height: 7px; border-radius: 4px; border: 1px solid #EAE5D9; }
 .legend .ord { margin-left: auto; }
 
 /* probabilities */
-.prow { display: flex; align-items: center; gap: 10px; height: 16px; font-size: 11.5px;
+.prow { display: flex; align-items: center; gap: 11px; height: 14px; font-size: 11.5px;
   color: #3D4A43; }
-.prow .n { width: 150px; }
+.prow .n { width: 172px; }
 .prow .b { flex: 1; height: 6px; background: #F1EEE5; border-radius: 3px; overflow: hidden; }
 .prow .b i { display: block; height: 100%; background: #C7D2CB; }
 .prow .v { width: 44px; text-align: right; font-size: 11px; color: #6B776F; }
@@ -150,58 +161,79 @@ header[data-testid="stHeader"], #MainMenu, footer { display: none; }
 .prow.top .v { color: #14503F; font-weight: 600; }
 
 /* monitoring */
-.mrow { display: flex; font-size: 11px; color: #5C6A63; padding: 3px 0;
+.mrow { display: flex; font-size: 11px; color: #5C6A63; padding: 5px 0;
   border-bottom: 1px solid #F1EDE3; }
 .mrow b { margin-left: auto; font-weight: 600; color: #17251F; }
-.alert { margin-top: 9px; background: #FCF3E9; border: 1px solid #F0D9BF; border-radius: 10px;
+.alert { margin-top: 12px; background: #FCF3E9; border: 1px solid #F0D9BF; border-radius: 10px;
   padding: 8px 11px; display: flex; gap: 9px; align-items: center; }
 .alert .tag { background: #B9722F; color: #fff; font-size: 9px; font-weight: 700;
   letter-spacing: .06em; padding: 3px 6px; border-radius: 5px; flex: none; }
 .alert .tx { font-size: 10.5px; color: #7A5327; }
-.recent { display: flex; align-items: flex-end; gap: 4px; height: 26px; margin-top: 9px; }
+.recent { display: flex; align-items: flex-end; gap: 5px; height: 22px; margin-top: 9px; }
 .recent i { flex: 1; background: #DCE4DE; border-radius: 1px; }
 .recent i.lo { background: #E3B98A; }
 
 /* reference strip */
-.rhead { display: flex; align-items: baseline; margin-bottom: 5px; }
+.rhead { display: flex; align-items: baseline; margin-bottom: 6px; }
 .rhead .l { font-size: 10px; font-weight: 600; letter-spacing: .14em; color: #8B948D; }
 .rhead .r { margin-left: auto; font-size: 10px; color: #98A29B; }
 .rrow { display: flex; justify-content: space-between; gap: 4px; }
-.rtile { width: 52px; }
-.rtile img { width: 52px; height: 52px; border-radius: 4px; display: block;
+.rtile { width: 34px; }
+.rtile img { width: 34px; height: 34px; border-radius: 4px; display: block;
   image-rendering: pixelated; border: 1px solid #E7E2D6; opacity: .9; }
-.rtile span { display: block; font-size: 6.8px; letter-spacing: -.01em; white-space: nowrap; color: #8B948D; margin-top: 3px;
+.rtile span { display: block; font-size: 7.2px; letter-spacing: -.01em; white-space: nowrap; color: #8B948D; margin-top: 3px;
   line-height: 1.15; }
 .rtile.on img { border: 2px solid #14503F; opacity: 1; }
 .rtile.on span { color: #14503F; font-weight: 600; }
 
-.foot { text-align: center; font-size: 10px; color: #98A29B; padding: 14px 0 6px; }
+.foot { text-align: center; font-size: 10.5px; color: #98A29B; padding: 0; }
 .foot b { color: #5C6A63; font-weight: 600; }
 .empty { padding: 34px 24px; text-align: center; }
 .empty h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
 .empty p { font-size: 11.5px; color: #8B948D; margin: 0; }
 
+/* empty state */
+.placeholder { width: 82px; height: 82px; border-radius: 12px; border: 1px dashed #D8D2C4;
+  background: #FBFAF6; display: flex; align-items: center; justify-content: center;
+  text-align: center; font-size: 9px; color: #A9B3AC; line-height: 1.3; padding: 8px; }
+.dash { color: #BFC8C2; font-weight: 600; }
+.sw.blank { background: #FCFBF8; border: 1px dashed #E2DDD1; }
 /* widgets */
-div[data-testid="stFileUploaderDropzone"] { padding: 4px 10px; border: 1px dashed #D8D2C4;
-  border-radius: 12px; background: #fff; min-height: 0; }
-[data-testid="stFileUploaderDropzoneInstructions"] { display: none; }
-[data-testid="stFileUploaderDropzone"] small { display: none; }
-[data-testid="stFileUploaderDropzone"] > div > div:empty { display: none; }
-/* the icon ligature renders as raw text when the icon font is unavailable, and
-   the add-files button duplicates the delete chip once a file is set */
-[data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-borderlessIcon"] { display: none; }
+div[data-testid="stFileUploaderDropzone"] { padding: 5px 10px; border: 1px dashed #D8D2C4;
+  border-radius: 12px; background: #FFFFFF !important; min-height: 0; }
+[data-testid="stFileUploaderDropzone"]:hover { border-color: #2C7A57; }
+[data-testid="stFileUploaderDropzone"] span,
+[data-testid="stFileUploaderDropzone"] small,
+[data-testid="stFileUploaderDropzone"] p { color: #8B948D !important; }
+[data-testid="stFileChip"] { background: #F6F3EA !important; }
+[data-testid="stFileChip"] * { color: #17251F !important; }
+[data-testid="stFileChip"] svg { fill: #14503F !important; }
+/* The add-files control is an icon-only button whose glyph is a Material
+   ligature, which renders as the bare word "add" when the icon font is missing.
+   The glyph is hidden and the button carries a text label instead, so it stays
+   visible and readable in either theme. */
+[data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-borderlessIcon"] {
+  background: #EAF2ED !important; border-radius: 9px; padding: 4px 10px; min-width: 0; }
+[data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-borderlessIcon"] span[data-testid="stIconMaterial"] {
+  display: none; }
+[data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-borderlessIcon"]::after {
+  content: "Replace file"; font-size: 11px; font-weight: 600; color: #14503F; white-space: nowrap; }
 [data-testid="stIconMaterial"] { display: none; }
-[data-testid="stFileUploaderDropzone"] button { font-size: 11.5px; }
 div[data-testid="stFileUploaderDropzone"] span, div[data-testid="stFileUploaderDropzone"] small {
   font-size: 11px; color: #8B948D; }
 div[data-testid="stWidgetLabel"] p { font-size: 10px; letter-spacing: .12em;
   color: #98A29B; font-weight: 600; }
 [data-testid="stSelectbox"] div[data-baseweb="select"] > div { border-radius: 10px;
-  border-color: #E4DFD3; background: #fff; font-size: 12px; min-height: 38px; }
+  border-color: #E4DFD3; background: #FFFFFF !important; color: #17251F !important;
+  font-size: 12px; min-height: 38px; }
+[data-testid="stSelectbox"] div[data-baseweb="select"] svg { fill: #5C6A63 !important; }
+[data-baseweb="popover"] ul { background: #FFFFFF !important; }
+[data-baseweb="popover"] li { color: #17251F !important; }
 [data-testid="stExpander"] details { border: 1px solid #E4DFD3; border-radius: 12px;
   background: #fff; }
 [data-testid="stExpander"] summary p { font-size: 11.5px; color: #5C6A63; }
-[data-testid="stTextInput"] input { border-radius: 10px; font-size: 12px; }
+[data-testid="stTextInput"] input { border-radius: 10px; font-size: 12px; background: #FFFFFF !important;
+  color: #17251F !important; -webkit-text-fill-color: #17251F !important; }
 </style>
 """
 
@@ -316,6 +348,72 @@ def _analyse(api_url, file_bytes, layout):
     }
 
 
+def _empty_hero_html(band_count, class_count, monitored, window, threshold):
+    return f"""
+<div class="card hero">
+  <div class="tilebox">
+    <div class="placeholder">no tile loaded</div>
+    <div class="m" style="margin-top:8px">13 bands · 64 × 64</div>
+  </div>
+  <div class="mid">
+    <div class="eyebrow">PREDICTION</div>
+    <h1 class="dash">Awaiting a tile</h1>
+    <div class="line">Upload a 13-band .npy array or a GeoTIFF above. The page then fills
+      in the verdict, the band influence, the class scores and the monitoring state.</div>
+    {_meter_html(0.0, threshold)}
+    <div class="chips">
+      <div class="c2">No prediction yet</div>
+      <div class="c2">{class_count} training classes</div>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat"><b>{band_count}</b><span>bands per tile</span></div>
+    <div class="stat"><b>{class_count}</b><span>training classes</span></div>
+    <div class="stat"><b class="mono">{monitored} / {window}</b><span>in the monitoring window</span></div>
+  </div>
+</div>
+"""
+
+
+def _empty_band_html():
+    cells = []
+    for band in BAND_ORDER:
+        label, wavelength_nm, resolution_m = BAND_DETAILS[band]
+        cells.append(
+            f'<div class="bcell"><div class="v dash mono">–</div>'
+            f'<div class="sw blank"></div>'
+            f'<div class="n">{band}</div>'
+            f'<div class="d">{wavelength_nm} nm · {resolution_m} m</div></div>'
+        )
+    return f"""
+<div class="card pad">
+  <div class="bh">
+    <h2>Band influence on this prediction</h2>
+    <div class="note">appears once a tile is scored</div>
+    <div class="lg"><span>no influence</span>
+      <span class="ramp" style="background:{_legend_gradient()}"></span>
+      <span>strongest</span></div>
+  </div>
+  <div class="strip">{"".join(cells)}</div>
+</div>
+"""
+
+
+def _empty_probabilities_html():
+    rows = "".join(
+        f'<div class="prow"><div class="n">{name}</div>'
+        f'<div class="b"><i style="width:0"></i></div>'
+        f'<div class="v dash mono">–</div></div>'
+        for name in TRAINING_CLASSES
+    )
+    return (
+        '<div class="card pad"><div class="ch"><h2>Class probabilities</h2>'
+        '<span>softmax · 10 classes · sorted</span></div>'
+        + rows
+        + "</div>"
+    )
+
+
 def _meter_html(confidence, threshold):
     filled = int(round(max(0.0, min(1.0, confidence)) * 20))
     segments = []
@@ -402,17 +500,13 @@ def _band_card_html(explain):
 <div class="card pad">
   <div class="bh">
     <h2>Band influence on this prediction</h2>
-    <div class="note">each band replaced with its own mean, tile re-scored ·
-      drop in <b>{explain["predicted_class"]}</b> probability</div>
+    <div class="note">drop in <b>{explain["predicted_class"]}</b> probability ·
+      {explain["forward_passes"]} forward passes, no gradients</div>
+    <div class="lg"><span>no influence</span>
+      <span class="ramp" style="background:{_legend_gradient()}"></span>
+      <span>strongest</span></div>
   </div>
   <div class="strip">{"".join(cells)}</div>
-  <div class="legend">
-    <span>no influence</span>
-    <span class="ramp" style="background:{_legend_gradient()}"></span>
-    <span>strongest</span>
-    <span class="ord">{explain["forward_passes"]} forward passes, no gradients ·
-      file band order, B8A last</span>
-  </div>
 </div>
 """
 
@@ -601,29 +695,67 @@ if analysis is not None:
 
 classes_html = _classes_html(predicted_class)
 
+monitor_status = None
+monitor_error = None
+try:
+    monitor_status = _request_json(f"{api_url}/monitor/status", timeout=8)
+except (
+    urllib.error.URLError,
+    TimeoutError,
+    json.JSONDecodeError,
+    OSError,
+) as exc:
+    monitor_error = str(exc)
+
+threshold = 0.60
+if monitor_status:
+    threshold = float(monitor_status.get("low_confidence_threshold", 0.60))
+
+
+def _monitoring_card():
+    if monitor_status:
+        _markdown(_monitoring_html(monitor_status, model_mode or "flat"))
+    else:
+        _markdown(
+            f'<div class="card pad"><div class="ch"><h2>Run and monitoring</h2>'
+            f'<span>unavailable</span></div>'
+            f'<div class="alert"><div class="tag">NOTE</div>'
+            f'<div class="tx">Monitoring status unavailable: {monitor_error}</div>'
+            f"</div></div>"
+        )
+
+
+def _scores_row(probabilities_html):
+    left, right = st.columns([1.45, 1])
+    with left:
+        _markdown(probabilities_html)
+    with right:
+        _monitoring_card()
+
+
 if error_text:
     _markdown(
-        f'<div class="card pad"><div class="alert"><div class="tag">ERROR</div>'
+        f'<div class="card pad"><div class="ch"><h2>Prediction</h2>'
+        f'<span>stopped</span></div>'
+        f'<div class="alert"><div class="tag">ERROR</div>'
         f'<div class="tx">{error_text}</div></div></div>'
     )
+    _markdown(_empty_band_html())
+    _scores_row(_empty_probabilities_html())
 elif analysis is None:
     _markdown(
-        '<div class="card empty"><h2>No tile loaded</h2>'
-        "<p>Upload a 13-band .npy array or a GeoTIFF. The page then shows the "
-        "prediction, the confidence against the alert threshold, the influence of "
-        "each band on that verdict, and the ten class scores.</p></div>"
+        _empty_hero_html(
+            len(BAND_ORDER),
+            len(TRAINING_CLASSES),
+            (monitor_status or {}).get("predictions_in_window", 0),
+            (monitor_status or {}).get("window_size", 0),
+            threshold,
+        )
     )
+    _markdown(_empty_band_html())
+    _scores_row(_empty_probabilities_html())
 else:
     prediction = analysis["prediction"]
-    threshold = 0.60
-    try:
-        threshold = float(
-            _request_json(f"{api_url}/monitor/status", timeout=8).get(
-                "low_confidence_threshold", 0.60
-            )
-        )
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
-        pass
 
     _markdown(
         _hero_html(
@@ -638,33 +770,16 @@ else:
 
     if analysis["explain"]:
         _markdown(_band_card_html(analysis["explain"]))
-    elif analysis["explain_error"]:
-        _markdown(
-            f'<div class="card pad"><div class="alert"><div class="tag">NOTE</div>'
-            f'<div class="tx">{analysis["explain_error"]} Restart the API on the '
-            f"current code to get the band panel.</div></div></div>"
-        )
-
-    left, right = st.columns([1.45, 1])
-    with left:
-        _markdown(_probabilities_html(prediction))
-    with right:
-        try:
-            monitor_status = _request_json(f"{api_url}/monitor/status", timeout=8)
-            _markdown(
-                _monitoring_html(monitor_status, prediction.get("model_mode", "flat"))
-            )
-        except (
-            urllib.error.URLError,
-            TimeoutError,
-            json.JSONDecodeError,
-            KeyError,
-            OSError,
-        ) as exc:
+    else:
+        if analysis["explain_error"]:
             _markdown(
                 f'<div class="card pad"><div class="alert"><div class="tag">NOTE</div>'
-                f'<div class="tx">Monitoring status unavailable: {exc}</div></div></div>'
+                f'<div class="tx">{analysis["explain_error"]} Restart the API on the '
+                f"current code to get the band panel.</div></div></div>"
             )
+        _markdown(_empty_band_html())
+
+    _scores_row(_probabilities_html(prediction))
 
 if classes_html:
     _markdown(classes_html)
