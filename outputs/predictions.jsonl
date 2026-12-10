@@ -1,2 +1,12 @@
 {"timestamp":"2026-12-08T17:53:48.025577Z","predicted_class":"Residential","confidence":0.9909796714782715}
 {"timestamp":"2026-12-08T17:55:09.206241Z","predicted_class":"AnnualCrop","confidence":0.9971292614936829}
+{"timestamp":"2026-12-09T20:37:26.085801Z","predicted_class":"HerbaceousVegetation","confidence":0.9879587888717651}
+{"timestamp":"2026-12-09T21:26:56.350696Z","predicted_class":"HerbaceousVegetation","confidence":0.9960399866104126}
+{"timestamp":"2026-12-09T21:26:56.354442Z","predicted_class":"HerbaceousVegetation","confidence":0.6886515021324158}
+{"timestamp":"2026-12-09T21:29:55.762047Z","predicted_class":"HerbaceousVegetation","confidence":0.6886515021324158}
+{"timestamp":"2026-12-09T21:32:56.967378Z","predicted_class":"Residential","confidence":0.9992478489875793}
+{"timestamp":"2026-12-09T21:37:36.131158Z","predicted_class":"Highway","confidence":0.7638607025146484}
+{"timestamp":"2026-12-10T01:14:50.713670Z","predicted_class":"HerbaceousVegetation","confidence":0.9989506006240845}
+{"timestamp":"2026-12-10T01:17:35.623797Z","predicted_class":"Pasture","confidence":0.9992517828941345}
+{"timestamp":"2026-12-10T01:17:58.105614Z","predicted_class":"SeaLake","confidence":0.9999644756317139}
+{"timestamp":"2026-12-10T09:22:50.460735Z","predicted_class":"AnnualCrop","confidence":0.9993770718574524}
