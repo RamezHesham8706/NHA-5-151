@@ -18,7 +18,7 @@ Ramez Hesham · Malak Mohamed · Rawda Mohamed · Hazem Saadeldin · Walaa Moham
 | VGG-16 (scratch) | RGB | 65.46% |
 | ResNet-18 (ImageNet, frozen features) | RGB | 92.57% |
 | `SmallCNN` baseline | 13 bands | 93.85% |
-| `SmallCNN` on Incremental PCA features | 4 PCs | **96.77%** |
+| `SmallCNN` on Incremental PCA features | 4 PCs | 97.48% |
 
 - EuroSAT: 27,000 images, 64×64 px, 10 classes, split 70/15/15 (18,900 / 4,050 / 4,050).
 - PCA reduces 13 bands to 4 components (−69.23% channels) while keeping 95.15% of the variance.
