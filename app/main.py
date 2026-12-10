@@ -25,12 +25,13 @@ CHECKPOINT_ENV = "EUROSAT_MS_CHECKPOINT_PATH"
 HIERARCHICAL_CONFIG_ENV = "EUROSAT_MS_HIERARCHICAL_CONFIG_PATH"
 DEFAULT_CHECKPOINT_PATH = (
     Path(__file__).resolve().parents[1]
+    / "notebooks"
     / "outputs"
-    / "baseline"
-    / "best_model.pth"
+    / "pca"
+    / "phase3"
+    / "models"
+    / "pca_smallcnn_best.pth"
 )
-
-
 @asynccontextmanager
 async def lifespan(application):
     application.state.predictor = None
