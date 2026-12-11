@@ -6,6 +6,7 @@ and a quiet reference strip of the ten training classes at the bottom.
 """
 
 import base64
+import csv
 import io
 import json
 import os
@@ -32,6 +33,19 @@ from src.dataset_ms import SENTINEL2_BAND_ORDER
 DEFAULT_API_URL = "http://127.0.0.1:8000"
 API_URL_SECRET_KEY = "API_URL"
 ASSET_DIR = Path(__file__).resolve().parent / "assets" / "classes"
+ASSET_ROOT = Path(__file__).resolve().parent / "assets"
+LOGO_SVG = ASSET_ROOT / "logo.svg"
+LOGO_PNG = ASSET_ROOT / "logo.png"
+SPECTRAL_REFERENCE = PROJECT_ROOT / "outputs" / "spectral_signatures_by_class.csv"
+CLASS_BAND_STATS = PROJECT_ROOT / "reports" / "tables" / "spectral_variability_by_class.csv"
+RESULTS_README = PROJECT_ROOT / "README.md"
+PCA_METRICS = (
+    PROJECT_ROOT / "notebooks" / "outputs" / "pca" / "phase3" / "pca_model_metrics.json"
+)
+PROFILE_ROWS = 6           # bands on the profile card, largest difference first
+PROFILE_MIN_Z = 0.05       # below this a band's difference rounds to 0.0σ
+OOD_MIN_BANDS = 4          # bands outside the training range before the page warns
+OOD_PAD = 1.0              # a band must sit a full class span past the range
 TRAINING_CLASSES = (
     "AnnualCrop",
     "Forest",
@@ -73,9 +87,7 @@ header[data-testid="stHeader"], #MainMenu, footer { display: none; }
 
 /* header */
 .hdr { display: flex; align-items: center; gap: 12px; padding: 6px 2px 2px; }
-.mark { width: 24px; height: 24px; border-radius: 7px;
-  background: linear-gradient(135deg, #FFFFFF, #2C7A57 55%, #0E3B2E);
-  box-shadow: 0 0 0 1px rgba(23,37,31,.10); }
+.hdr .logo { width: 26px; height: 26px; display: block; flex: none; }
 .word { font-size: 14.5px; font-weight: 600; letter-spacing: -.01em; }
 .sub { font-size: 11.5px; color: #8B948D; }
 .hdr .right { margin-left: auto; }
@@ -91,7 +103,8 @@ header[data-testid="stHeader"], #MainMenu, footer { display: none; }
 .tilebox { width: 86px; flex: none; }
 .tilebox img { width: 86px; height: 86px; border-radius: 12px; display: block;
   image-rendering: pixelated; }
-.tilebox .f { font-size: 11px; font-weight: 600; margin-top: 8px; word-break: break-all; }
+.tilebox .f { font-size: 11px; font-weight: 600; margin-top: 8px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
 .tilebox .m { font-size: 9px; color: #8B948D; margin-top: 2px; }
 .mid { flex: 1; min-width: 0; }
 .eyebrow { font-size: 9.5px; font-weight: 700; letter-spacing: .16em; color: #B9722F; }
@@ -100,16 +113,16 @@ header[data-testid="stHeader"], #MainMenu, footer { display: none; }
 .line { font-size: 11.5px; color: #5C6A63; margin-top: 6px; }
 .line b { color: #17251F; font-weight: 600; }
 .meter { margin-top: 11px; }
-.segs { display: flex; gap: 3px; position: relative; }
-.segs i { flex: 1; height: 11px; border-radius: 2px; background: #EDEAE1; }
-.segs i.on { background: #14503F; }
-.segs i.on.soft { background: #3E7D68; }
-.thr { position: absolute; top: -7px; width: 2px; height: 25px; background: #B9722F;
+.mbar { position: relative; height: 10px; border-radius: 5px; background: #EDEAE1; }
+.mbar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px;
+  background: #14503F; }
+.mbar .fill.soft { background: #3E7D68; }
+.mbar .tick { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #B9722F;
   border-radius: 1px; }
-.thrl { position: absolute; top: 24px; transform: translateX(-50%); font-size: 9.5px;
-  color: #B9722F; font-weight: 600; white-space: nowrap; }
-.mends { display: flex; justify-content: space-between; font-size: 9.5px; color: #98A29B;
-  margin-top: 7px; }
+.mread { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; font-size: 10px;
+  color: #98A29B; }
+.mread .t { color: #B9722F; font-weight: 600; }
+.mread .end { margin-left: auto; }
 .chips { display: flex; gap: 7px; margin-top: 10px; flex-wrap: wrap; }
 .c1 { height: 24px; padding: 0 10px; border-radius: 12px; background: #EAF2ED;
   color: #14503F; font-size: 10.5px; font-weight: 600; display: inline-flex;
@@ -140,7 +153,21 @@ header[data-testid="stHeader"], #MainMenu, footer { display: none; }
 .bcell .v { font-size: 11.5px; font-weight: 600; margin-bottom: 5px; }
 .bcell .sw { height: 22px; border-radius: 6px; border: 1px solid rgba(23,37,31,.07); }
 .bcell .n { font-size: 10.5px; font-weight: 600; margin-top: 6px; }
-.bcell .d { font-size: 9px; color: #98A29B; margin-top: 1px; white-space: nowrap; }
+.bcell .d { font-size: 10.5px; color: #6B776F; margin-top: 2px; white-space: nowrap; }
+
+/* band profile */
+.zrow { display: flex; align-items: center; gap: 10px; height: 19px; font-size: 11.5px;
+  color: #3D4A43; }
+.zrow .n { width: 40px; font-weight: 600; }
+.zrow .lab { width: 132px; font-size: 10px; color: #8B948D; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.ztrack { flex: 1; position: relative; height: 8px; background: #F1EEE5; border-radius: 4px; }
+.ztrack .mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px;
+  background: #D8D2C4; }
+.ztrack i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
+.ztrack i.pos { background: #2C7A57; }
+.ztrack i.neg { background: #B9722F; }
+.zrow .v { width: 54px; text-align: right; font-weight: 600; }
 .lg { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 9.5px;
   color: #8B948D; }
 .lg .ramp { width: 88px; height: 6px; border-radius: 3px; }
@@ -366,7 +393,7 @@ def _preview_uri(image_chw):
 
 @st.cache_data(show_spinner=False, max_entries=16)
 def _analyse(api_url, file_bytes, layout):
-    """One predict call and one explain call per uploaded tile, then cached."""
+    """One predict call per uploaded tile, then cached."""
     payload = {
         "image_base64": base64.b64encode(file_bytes).decode("ascii"),
         "layout": layout,
@@ -376,34 +403,26 @@ def _analyse(api_url, file_bytes, layout):
     prediction = _request_json(f"{api_url}/predict", payload)
     predict_ms = (time.perf_counter() - started) * 1000.0
 
-    explain = None
-    explain_ms = None
-    explain_error = None
-    try:
-        started = time.perf_counter()
-        explain = _request_json(f"{api_url}/explain", payload)
-        explain_ms = (time.perf_counter() - started) * 1000.0
-    except urllib.error.HTTPError as exc:
-        if exc.code != 404:
-            explain_error = f"Band influence unavailable ({exc.code})."
-    except (urllib.error.URLError, TimeoutError):
-        explain_error = "Band influence unavailable: the API did not answer."
-
     image = np.load(io.BytesIO(file_bytes), allow_pickle=False)
     if layout == "HWC":
         image = np.transpose(image, (2, 0, 1))
 
     return {
         "prediction": prediction,
-        "explain": explain,
-        "explain_error": explain_error,
         "predict_ms": predict_ms,
-        "explain_ms": explain_ms,
         "preview": _preview_uri(image),
+        "profile": _band_profile(image, prediction["predicted_class"]),
+        "ood": _outside_training_range(image),
     }
 
 
-def _empty_hero_html(band_count, class_count, monitored, window, threshold):
+def _empty_hero_html(band_count, class_count, monitored, window, threshold, accuracy=None):
+    accuracy_chip = (
+        f'<div class="c2">recorded evaluation on the EuroSAT test split: '
+        f'{accuracy * 100:.2f}%</div>'
+        if accuracy
+        else ""
+    )
     return f"""
 <div class="card hero">
   <div class="tilebox">
@@ -419,6 +438,7 @@ def _empty_hero_html(band_count, class_count, monitored, window, threshold):
     <div class="chips">
       <div class="c2">No prediction yet</div>
       <div class="c2">{class_count} training classes</div>
+      {accuracy_chip}
     </div>
   </div>
   <div class="stats">
@@ -431,25 +451,20 @@ def _empty_hero_html(band_count, class_count, monitored, window, threshold):
 
 
 def _empty_band_html():
-    cells = []
-    for band in BAND_ORDER:
+    rows = []
+    for band in BAND_ORDER[:PROFILE_ROWS]:
         label, wavelength_nm, resolution_m = BAND_DETAILS[band]
-        cells.append(
-            f'<div class="bcell"><div class="v dash mono">–</div>'
-            f'<div class="sw blank"></div>'
-            f'<div class="n">{band}</div>'
-            f'<div class="d">{wavelength_nm} nm · {resolution_m} m</div></div>'
+        rows.append(
+            f'<div class="zrow"><div class="n">{band}</div>'
+            '<div class="ztrack"><div class="mid"></div></div>'
+            '<div class="v dash mono">–</div>'
+            f'<div class="lab">{label} · {wavelength_nm} nm</div></div>'
         )
     return f"""
 <div class="card pad">
-  <div class="bh">
-    <h2>Band influence on this prediction</h2>
-    <div class="note">appears once a tile is scored</div>
-    <div class="lg"><span>no influence</span>
-      <span class="ramp" style="background:{_legend_gradient()}"></span>
-      <span>strongest</span></div>
-  </div>
-  <div class="strip">{"".join(cells)}</div>
+  <div class="ch"><h2>Band profile vs class average</h2>
+    <span>the {PROFILE_ROWS} largest differences, once a tile is scored</span></div>
+  {"".join(rows)}
 </div>
 """
 
@@ -469,25 +484,196 @@ def _empty_probabilities_html():
     )
 
 
+def _percent(value):
+    """One decimal at most: 99.8%, 60%, 100%."""
+    text = f"{max(0.0, min(1.0, float(value))) * 100:.1f}".rstrip("0").rstrip(".")
+    return f"{text}%"
+
+
 def _meter_html(confidence, threshold):
-    filled = int(round(max(0.0, min(1.0, confidence)) * 20))
-    segments = []
-    for index in range(20):
-        if index < filled:
-            segments.append('<i class="on soft"></i>' if confidence < threshold else '<i class="on"></i>')
-        else:
-            segments.append("<i></i>")
+    """One continuous bar: the score as a fill, the alert threshold as a tick."""
+    confidence = float(confidence)
+    threshold = float(threshold)
+    filled = max(0.0, min(1.0, confidence)) * 100.0
     position = max(0.0, min(1.0, threshold)) * 100.0
+    tone = "" if confidence >= threshold else " soft"
     return (
-        '<div class="meter"><div class="segs">'
-        + "".join(segments)
-        + f'<div class="thr" style="left:{position:.1f}%"></div>'
-        + f'<div class="thrl" style="left:{position:.1f}%">alert threshold {threshold:.2f}</div>'
-        + '</div><div class="mends"><span>0.00</span><span>1.00</span></div></div>'
+        '<div class="meter"><div class="mbar">'
+        f'<div class="fill{tone}" style="width:{filled:.1f}%"></div>'
+        f'<div class="tick" style="left:{position:.1f}%"></div>'
+        '</div><div class="mread"><span>0%</span>'
+        f'<span class="t">alert threshold {_percent(threshold)}</span>'
+        '<span class="end">100%</span></div></div>'
     )
 
 
-def _hero_html(prediction, preview, filename, meta, threshold, latency, model_label):
+@st.cache_data(show_spinner=False)
+def _pca_evaluation():
+    """Recorded test accuracy of the PCA SmallCNN run whose checkpoint is served.
+
+    Read from the metrics file that sits beside the exported checkpoint, so the
+    number belongs to this pipeline's recorded evaluation, not to another
+    benchmark and not to this deployment.
+    """
+    try:
+        metrics = json.loads(PCA_METRICS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    try:
+        return float(metrics.get("test_accuracy"))
+    except (TypeError, ValueError):
+        return None
+
+
+@st.cache_data(show_spinner=False)
+def _class_band_stats():
+    """Per class and band: the training images' mean and their between-image spread."""
+    try:
+        rows = list(csv.DictReader(CLASS_BAND_STATS.open(encoding="utf-8-sig")))
+    except OSError:
+        return {}
+    stats = {}
+    for row in rows:
+        try:
+            mean = float(row["mean_between_images"])
+            spread = float(row["std_between_images"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not spread > 0:
+            continue
+        stats.setdefault(row["class"], {})[row["band"]] = (mean, spread)
+    return stats
+
+
+def _to_reference_units(image_chw):
+    """Band values in the training tables' 0-10000 reflectance units."""
+    image = np.asarray(image_chw, dtype=np.float32)
+    if image.ndim != 3 or image.shape[0] != len(BAND_ORDER):
+        return None
+    if float(image.max()) <= 1.5:      # 0-1 reflectance; the reference is 0-10000
+        image = image * 10000.0
+    return image
+
+
+def _band_profile(image_chw, predicted_class):
+    """How this tile's band means sit against the predicted class's training images.
+
+    Each value is a z-score: the tile's mean for a band minus that band's mean
+    over the class's training images, divided by the spread between those images.
+    """
+    stats = _class_band_stats().get(predicted_class)
+    image = _to_reference_units(image_chw)
+    if not stats or image is None:
+        return []
+    profile = []
+    for index, band in enumerate(BAND_ORDER):
+        if band not in stats:
+            continue
+        mean, spread = stats[band]
+        z = (float(image[index].mean()) - mean) / spread
+        if not np.isfinite(z) or abs(z) < PROFILE_MIN_Z:
+            continue
+        label, wavelength_nm, resolution_m = BAND_DETAILS[band]
+        profile.append(
+            {
+                "band": band,
+                "label": label,
+                "wavelength_nm": wavelength_nm,
+                "resolution_m": resolution_m,
+                "z": float(z),
+                "mean": mean,
+                "spread": spread,
+            }
+        )
+    profile.sort(key=lambda item: abs(item["z"]), reverse=True)
+    return profile[:PROFILE_ROWS]
+
+
+@st.cache_data(show_spinner=False)
+def _training_band_ranges():
+    """Per band, the span the ten training class means cover, plus a fixed pad."""
+    try:
+        rows = list(csv.DictReader(SPECTRAL_REFERENCE.open(encoding="utf-8-sig")))
+    except OSError:
+        return {}
+    ranges = {}
+    for band in BAND_ORDER:
+        values = []
+        for row in rows:
+            try:
+                values.append(float(row[band]))
+            except (KeyError, TypeError, ValueError):
+                continue
+        if len(values) < 2:
+            continue
+        low, high = min(values), max(values)
+        pad = OOD_PAD * (high - low) + 50.0
+        ranges[band] = (low - pad, high + pad)
+    return ranges
+
+
+def _outside_training_range(image_chw):
+    """Heuristic check: are this tile's band means far outside the training span?
+
+    Not a calibrated out-of-distribution detector. It only compares the mean of
+    each band with the span the ten EuroSAT class means cover, widened by a
+    fixed margin, and reports how many bands fall outside.
+    """
+    ranges = _training_band_ranges()
+    if not ranges:
+        return None
+    image = _to_reference_units(image_chw)
+    if image is None:
+        return None
+    outside = []
+    for index, band in enumerate(BAND_ORDER):
+        if band not in ranges:
+            continue
+        low, high = ranges[band]
+        mean = float(image[index].mean())
+        if mean < low or mean > high:
+            outside.append({"band": band, "mean": mean, "low": low, "high": high})
+    return {
+        "flagged": len(outside) >= OOD_MIN_BANDS,
+        "bands": outside,
+        "checked": len(ranges),
+    }
+
+
+def _ood_card_html(report):
+    rows = "".join(
+        f'<div class="mrow">{item["band"]}<b class="mono">{item["mean"]:,.0f} '
+        f'<span style="color:#98A29B;font-weight:400">· training range '
+        f'{item["low"]:,.0f} to {item["high"]:,.0f}</span></b></div>'
+        for item in report["bands"][:5]
+    )
+    return f"""
+<div class="card pad">
+  <div class="ch"><h2>Outside the model's training range</h2>
+    <span>{len(report["bands"])} of {report["checked"]} bands</span></div>
+  <div class="alert"><div class="tag">CHECK</div>
+    <div class="tx">This tile's band means sit outside the range the ten EuroSAT
+      classes cover. The model still answers, but the verdict should not be trusted.</div></div>
+  {rows}
+  <div class="line" style="margin-top:8px">Heuristic, not a calibrated detector: the model
+    is trained on EuroSAT only (10 classes, 64 × 64 tiles), and this check compares band
+    means with the training class means.</div>
+</div>
+"""
+
+
+def _logo_markup():
+    """The app mark, inlined from assets/logo.svg so it stays crisp at any size."""
+    try:
+        svg = LOGO_SVG.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    svg = re.sub(r"<\?xml[^>]*\?>", "", svg).strip()
+    return svg.replace("<svg ", '<svg class="logo" ', 1)
+
+
+def _hero_html(prediction, preview, filename, meta, threshold, latency, model_label,
+               accuracy=None, ood=None):
     predicted = prediction["predicted_class"]
     confidence = float(prediction["confidence"])
     above = confidence >= threshold
@@ -495,6 +681,16 @@ def _hero_html(prediction, preview, filename, meta, threshold, latency, model_la
         '<div class="c1"><i></i>Above threshold</div>'
         if above
         else '<div class="c1 alert"><i></i>Below threshold</div>'
+    )
+    accuracy_text = (
+        f" · recorded evaluation on the EuroSAT test split: <b>{accuracy * 100:.2f}%</b>"
+        if accuracy
+        else ""
+    )
+    ood_chip = (
+        '<div class="c1 alert"><i></i>Outside training range</div>'
+        if ood and ood.get("flagged")
+        else ""
     )
     mode = prediction.get("model_mode", "flat")
     mode_text = model_label
@@ -516,18 +712,19 @@ def _hero_html(prediction, preview, filename, meta, threshold, latency, model_la
 <div class="card hero">
   <div class="tilebox">
     <img src="{preview}" alt="false colour tile">
-    <div class="f">{filename}</div>
+    <div class="f" title="{filename}">{filename}</div>
     <div class="m">{meta}</div>
   </div>
   <div class="mid">
     <div class="eyebrow">PREDICTION</div>
     <h1>{predicted}</h1>
-    <div class="line">Confidence <b>{confidence:.3f}</b> · one tile, one label,
-      ten class scores</div>
+    <div class="line">Confidence <b>{_percent(confidence)}</b>{accuracy_text}</div>
+    <div class="line">one tile, one label, ten class scores</div>
     {route}
     {_meter_html(confidence, threshold)}
     <div class="chips">
       {chip}
+      {ood_chip}
       <div class="c2">{mode_text}</div>
       <div class="c2">{latency:.0f} ms</div>
     </div>
@@ -536,32 +733,42 @@ def _hero_html(prediction, preview, filename, meta, threshold, latency, model_la
 """
 
 
-def _band_card_html(explain):
-    bands = explain["bands"]
-    strongest = max((float(band["drop"]) for band in bands), default=0.0)
-    cells = []
-    for band in bands:
-        drop = float(band["drop"])
-        ratio = drop / strongest if strongest > 0 else 0.0
-        cells.append(
-            f'<div class="bcell" title="{band["label"]}: {drop:.3f}">'
-            f'<div class="v mono">{drop:.2f}</div>'
-            f'<div class="sw" style="background:{_influence_color(ratio)}"></div>'
-            f'<div class="n">{band["band"]}</div>'
-            f'<div class="d">{band["wavelength_nm"]} nm · {band["resolution_m"]} m</div>'
-            "</div>"
+def _band_card_html(profile, predicted_class):
+    if not profile:
+        return (
+            '<div class="card pad"><div class="ch"><h2>Band profile vs class average</h2>'
+            '<span>no band stands out</span></div>'
+            f'<div class="line">Every band mean sits within {PROFILE_MIN_Z}σ of the '
+            f'{predicted_class} class average.</div></div>'
+        )
+    strongest = max(abs(item["z"]) for item in profile)
+    rows = []
+    for item in profile:
+        z = item["z"]
+        width = 50.0 * abs(z) / strongest if strongest else 0.0
+        side = "pos" if z >= 0 else "neg"
+        left = 50.0 if z >= 0 else 50.0 - width
+        if abs(z) >= 99.95:                      # keep the number readable
+            value_text = "+99.9σ" if z > 0 else "-99.9σ"
+        else:
+            value_text = f"{z:+.1f}σ"
+        rows.append(
+            f'<div class="zrow"><div class="n">{item["band"]}</div>'
+            '<div class="ztrack"><div class="mid"></div>'
+            f'<i class="{side}" style="left:{left:.1f}%;width:{width:.1f}%"></i></div>'
+            f'<div class="v mono">{value_text}</div>'
+            f'<div class="lab">{item["label"]} · {item["wavelength_nm"]} nm</div></div>'
         )
     return f"""
 <div class="card pad">
-  <div class="bh">
-    <h2>Band influence on this prediction</h2>
-    <div class="note">drop in <b>{explain["predicted_class"]}</b> probability ·
-      {explain["forward_passes"]} forward passes, no gradients</div>
-    <div class="lg"><span>no influence</span>
-      <span class="ramp" style="background:{_legend_gradient()}"></span>
-      <span>strongest</span></div>
-  </div>
-  <div class="strip">{"".join(cells)}</div>
+  <div class="ch"><h2>Band profile vs class average</h2>
+    <span>top {len(profile)} bands by |difference|</span></div>
+  <div class="line" style="margin-bottom:9px">Each band's mean in this tile, in standard
+    deviations of the <b>{predicted_class}</b> training images.</div>
+  {"".join(rows)}
+  <div class="line" style="margin-top:10px">Descriptive only: it shows how this tile differs
+    from the class average. It is not evidence of band influence, and it is not an
+    out-of-distribution detector.</div>
 </div>
 """
 
@@ -662,7 +869,11 @@ def _footer_html():
     return '<div class="foot">' + " · ".join(pieces) + "</div>"
 
 
-st.set_page_config(page_title="Land cover", layout="wide")
+st.set_page_config(
+    page_title="Land cover",
+    page_icon=str(LOGO_PNG) if LOGO_PNG.is_file() else "🛰",
+    layout="wide",
+)
 st.markdown(CSS, unsafe_allow_html=True)
 
 api_url = _resolve_api_url()
@@ -689,7 +900,7 @@ else:
 
 
 _markdown(
-    f'<div class="hdr"><div class="mark"></div><div class="word">Land cover</div>'
+    f'<div class="hdr">{_logo_markup()}<div class="word">Land cover</div>'
     f'<div class="sub">EuroSAT-MS · DEPI Round 5 · Project 6</div>'
     f'<div class="right">{pill}</div></div>'
 )
@@ -802,6 +1013,7 @@ except (
 threshold = 0.60
 if monitor_status:
     threshold = float(monitor_status.get("low_confidence_threshold", 0.60))
+model_evaluation = _pca_evaluation()
 
 
 def _monitoring_card():
@@ -842,6 +1054,7 @@ elif analysis is None:
             (monitor_status or {}).get("predictions_in_window", 0),
             (monitor_status or {}).get("window_size", 0),
             threshold,
+            model_evaluation,
         )
     )
     _markdown(_empty_band_html())
@@ -858,19 +1071,15 @@ else:
             threshold,
             analysis["predict_ms"],
             model_label,
+            accuracy=model_evaluation,
+            ood=analysis.get("ood"),
         )
     )
 
-    if analysis["explain"]:
-        _markdown(_band_card_html(analysis["explain"]))
-    else:
-        if analysis["explain_error"]:
-            _markdown(
-                f'<div class="card pad"><div class="alert"><div class="tag">NOTE</div>'
-                f'<div class="tx">{analysis["explain_error"]} Restart the API on the '
-                f"current code to get the band panel.</div></div></div>"
-            )
-        _markdown(_empty_band_html())
+    if analysis.get("ood") and analysis["ood"].get("flagged"):
+        _markdown(_ood_card_html(analysis["ood"]))
+
+    _markdown(_band_card_html(analysis.get("profile") or [], predicted_class))
 
     _scores_row(_probabilities_html(prediction))
 
@@ -878,4 +1087,3 @@ if classes_html:
     _markdown(classes_html)
 
 _markdown(_footer_html())
-
