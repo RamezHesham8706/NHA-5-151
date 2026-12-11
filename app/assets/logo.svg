@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Land cover: a grid of tiles, one classified differently">
+  <rect width="64" height="64" rx="15" fill="#0E3B2E"/>
+  <g fill="#EAF2ED">
+    <rect x="12" y="12" width="12" height="12" rx="2.6"/>
+    <rect x="26" y="12" width="12" height="12" rx="2.6"/>
+    <rect x="40" y="12" width="12" height="12" rx="2.6"/>
+    <rect x="12" y="26" width="12" height="12" rx="2.6"/>
+    <rect x="40" y="26" width="12" height="12" rx="2.6"/>
+    <rect x="12" y="40" width="12" height="12" rx="2.6"/>
+    <rect x="26" y="40" width="12" height="12" rx="2.6"/>
+    <rect x="40" y="40" width="12" height="12" rx="2.6"/>
+  </g>
+  <rect x="26" y="26" width="12" height="12" rx="2.6" fill="#E4A75B"/>
+</svg>
