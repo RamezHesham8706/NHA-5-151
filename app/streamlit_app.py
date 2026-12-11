@@ -296,6 +296,15 @@ def _resolve_api_url():
     return DEFAULT_API_URL
 
 
+def _model_label(detail, model_mode):
+    """Model name straight from /health, so no card can claim another backend."""
+    if detail:
+        return detail
+    if model_mode == "hierarchical":
+        return "Hierarchical SmallCNN"
+    return "PCA SmallCNN (ONNX)"
+
+
 def _connection_notice(title, detail):
     return (
         '<div class="card pad"><div class="ch"><h2>API connection</h2>'
@@ -478,7 +487,7 @@ def _meter_html(confidence, threshold):
     )
 
 
-def _hero_html(prediction, preview, filename, meta, threshold, latency):
+def _hero_html(prediction, preview, filename, meta, threshold, latency, model_label):
     predicted = prediction["predicted_class"]
     confidence = float(prediction["confidence"])
     above = confidence >= threshold
@@ -488,7 +497,7 @@ def _hero_html(prediction, preview, filename, meta, threshold, latency):
         else '<div class="c1 alert"><i></i>Below threshold</div>'
     )
     mode = prediction.get("model_mode", "flat")
-    mode_text = "Flat model · 13 bands" if mode == "flat" else "Hierarchical model · 13 bands"
+    mode_text = model_label
     route = ""
     if mode == "hierarchical" and prediction.get("main_category"):
         route = (
@@ -577,7 +586,7 @@ def _probabilities_html(prediction):
     )
 
 
-def _monitoring_html(status, model_mode):
+def _monitoring_html(status, model_label):
     alerts = status.get("alerts") or []
     alert_html = ""
     for alert in alerts:
@@ -592,7 +601,7 @@ def _monitoring_html(status, model_mode):
         f'style="height:{max(4.0, record["confidence"] * 100):.0f}%"></i>'
         for record in recent
     )
-    mode_text = "flat 13-band SmallCNN" if model_mode == "flat" else "hierarchical"
+    mode_text = model_label
     return f"""
 <div class="card pad">
   <div class="ch"><h2>Run and monitoring</h2>
@@ -669,6 +678,7 @@ if health:
     model_available = bool(health.get("model_loaded"))
     model_mode = health.get("model_mode")
     status_detail = health.get("detail")
+model_label = _model_label(status_detail, model_mode)
 
 if model_available:
     pill = '<div class="status"><i></i>API ok · model loaded</div>'
@@ -796,7 +806,7 @@ if monitor_status:
 
 def _monitoring_card():
     if monitor_status:
-        _markdown(_monitoring_html(monitor_status, model_mode or "flat"))
+        _markdown(_monitoring_html(monitor_status, model_label))
     else:
         _markdown(
             f'<div class="card pad"><div class="ch"><h2>Run and monitoring</h2>'
@@ -847,6 +857,7 @@ else:
             analysis["meta"],
             threshold,
             analysis["predict_ms"],
+            model_label,
         )
     )
 
