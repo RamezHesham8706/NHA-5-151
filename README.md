@@ -1,4 +1,4 @@
-# 🛰️ Land Type Classification with Sentinel-2 Imagery
+#  Land Type Classification with Sentinel-2 Imagery
 
 **Digital Egypt Pioneers Initiative (DEPI) · AI & Data Science Track · Round 5 · Project 6**
 Group `NHA-5-151`
@@ -18,24 +18,27 @@ Ramez Hesham · Malak Mohamed · Rawda Mohamed · Hazem Saadeldin · Walaa Moham
 | VGG-16 (scratch) | RGB | 65.46% |
 | ResNet-18 (ImageNet, frozen features) | RGB | 92.57% |
 | `SmallCNN` baseline | 13 bands | 93.85% |
-| `PCASmallCNN` (Incremental PCA) | 4 PCs | **97.48%** |
+| `SmallCNN` on Incremental PCA features | 4 PCs | 97.48% |
 
 - EuroSAT: 27,000 images, 64×64 px, 10 classes, split 70/15/15 (18,900 / 4,050 / 4,050).
 - PCA reduces 13 bands to 4 components (−69.23% channels) while keeping 95.15% of the variance.
 - NDVI alone separates Forest vs. PermanentCrop with AUC = 0.988.
 
-> All results are single-seed (42) runs recorded in `outputs/`. The 13-band baseline and PCA artifacts were produced on earlier development machines, so re-run them locally before treating them as final.
+> All results are single-seed (42) runs. The RGB and 13-band baseline results are recorded in `outputs/`; the PCA model results are in `notebooks/outputs/pca/phase3/`. The 13-band baseline and PCA artifacts were produced on earlier development machines, so re-run them locally before treating them as final.
 
 ## Project structure
 
 ```text
 ├── app/                  FastAPI prediction API + Streamlit UI + monitoring
-│   ├── main.py             API: /health, /predict, /monitor/status
-│   ├── inference.py        predictor loading, .npy decoding, checkpoint contract
+│   ├── main.py             API: /health, /predict, /explain, /monitor/status
+│   ├── inference.py        PCA predictor loading, .npy decoding, checkpoint contract
+│   ├── band_influence.py   per-band influence for /explain and the UI
 │   ├── model_service.py    13-band model loading and input preparation
 │   ├── monitoring.py       low-confidence / class-dominance alerts
 │   ├── schemas.py          Pydantic request/response models
-│   └── streamlit_app.py    web UI that calls the API
+│   ├── streamlit_app.py    web UI that calls the API
+│   ├── infrerance1.py      compatibility entry point (re-exports app from main.py)
+│   └── assets/classes/     class images used by the UI
 ├── src/
 │   ├── download_eurosat.py     download EuroSAT RGB / MS from Zenodo
 │   ├── preprocessing.py        resize, normalize, optional dark-object subtraction
@@ -51,9 +54,9 @@ Ramez Hesham · Malak Mohamed · Rawda Mohamed · Hazem Saadeldin · Walaa Moham
 │   └── test_dataset.py         quick sanity check for loaders/splits
 ├── notebooks/            EDA, NDVI, PCA, hierarchical walkthroughs
 ├── outputs/              metrics, confusion matrices, PCA and comparison results
-├── reports/              EDA figures/tables and written reports
-├── docs/                 milestone notes
-├── tests/                pytest suite (12 modules)
+├── reports/              EDA figures/tables, Final_Report.pdf, DEPI team material
+├── .streamlit/           Streamlit theme and server config
+├── tests/                pytest suite (13 modules, 93 tests)
 └── requirements.txt
 ```
 
@@ -129,24 +132,34 @@ python -m src.hierarchical_predict --input path/to/image.tif
 ### 6. Prediction API and UI
 
 ```bash
-# flat model
-export EUROSAT_MS_CHECKPOINT_PATH=outputs/baseline/best_model.pth
-# ...or the hierarchical pipeline
+# PCA model (default): 13 bands -> scaler -> 4 PCA components -> CNN
+export EUROSAT_MS_CHECKPOINT_PATH=notebooks/outputs/pca/phase3/models/pca_smallcnn_best.pth
+# ...or the hierarchical pipeline (config is written by src.train_hierarchical)
 export EUROSAT_MS_HIERARCHICAL_CONFIG_PATH=configs/hierarchical_config.json
 
 uvicorn app.main:app --reload          # http://127.0.0.1:8000/docs
 streamlit run app/streamlit_app.py     # UI (uses EUROSAT_MS_API_URL)
 ```
 
-The API requires either a valid flat-model checkpoint or a hierarchical config
+The API requires either a valid PCA-model checkpoint or a hierarchical config
 whose referenced checkpoints exist. Startup fails if the required artifact is
-missing or invalid. Without `EUROSAT_MS_CHECKPOINT_PATH`, the flat API loads
-`outputs/baseline/best_model.pth` by default.
+missing or invalid.
+
+Without `EUROSAT_MS_CHECKPOINT_PATH`, the API looks for
+`notebooks/outputs/pca/phase3/models/pca_smallcnn_best.pth`. Checkpoints are
+git-ignored, so **this file is not in the repository**: generate it by running
+`notebooks/02_pca_analysis.ipynb` (or point the variable at your own copy). The
+checkpoint must be a plain state dict whose first layer (`features.0.weight`)
+takes 4 input channels. The fitted `scaler.pkl` and `pca_transformer.pkl` are
+loaded from `outputs/pca/phase1/` (included in the repo). The baseline
+checkpoint `outputs/baseline/best_model.pth` is a 13-band model and is **not**
+accepted by the current API loader.
 
 | Endpoint | Description |
 | --- | --- |
 | `GET /health` | `ok` or `degraded` + whether a model is loaded |
 | `POST /predict` | body: `{"image_base64": "<base64 .npy>", "layout": "CHW"}` with shape 13×64×64 (or 64×64×13 with `"HWC"`); returns class, confidence, probabilities |
+| `POST /explain` | same body as `/predict`; returns per-band influence for one tile (1 + 13 forward passes, not recorded by the monitor) |
 | `GET /monitor/status` | recent predictions and drift alerts |
 
 Monitoring can be tuned with `EUROSAT_MS_LOW_CONFIDENCE_THRESHOLD` (0.6), `EUROSAT_MS_LOW_CONFIDENCE_RATE_THRESHOLD` (0.2), `EUROSAT_MS_DOMINANCE_THRESHOLD` (0.8), and `EUROSAT_MS_PREDICTION_LOG_PATH`.
@@ -169,8 +182,7 @@ jupyter notebook
 | --- | --- |
 | `initial_inspection` | RGB dataset sanity checks |
 | `data_collection` | EuroSAT download and setup |
-| `01_data_exploration_eurosat_ms` | class distribution, spectral signatures, NDVI per class |
-| `02_data_exploration_eurosat_ms` | MS audit, RGB composites, band histograms, correlation |
+| `01_data_exploration_eurosat_ms` | multispectral EDA: class distribution, spectral signatures, NDVI per class |
 | `02_pca_analysis` | Incremental PCA + 4-channel CNN |
 | `03_ndvi_per_image` | per-image NDVI and ROC/AUC class separability |
 | `04_hierarchical_classification` | hierarchical training, evaluation, prediction |
@@ -182,6 +194,7 @@ python -m pytest
 ```
 
 Tests use synthetic data, so no dataset download or network access is needed.
+Last run (Python 3.12, CPU): 89 passed, 4 failed (see Known limitations).
 
 ## Known limitations
 
@@ -190,6 +203,9 @@ Tests use synthetic data, so no dataset download or network access is needed.
 - Results come from one seed and short training runs (5 epochs for RGB), so they do not show variance across splits.
 - `outputs/spectral_signatures_by_class.csv` and `outputs/spectral_signatures.png` mislabel bands 9–13 (wavelength order instead of file storage order). `src/dataset_ms.py` and `reports/tables/mean_spectral_signatures.csv` use the correct order.
 - `notebooks/02_pca_analysis.ipynb` contains hardcoded local paths.
+- 4 tests in `tests/test_prediction_api.py` currently fail: they build a 13-band `SmallCNN` checkpoint, but `app/inference.py` only accepts the 4-channel PCA model (`Checkpoint does not contain features.0.weight`).
+- `outputs/hierarchical/main/` holds only `classes.json` and a 4-epoch `metrics.csv`; there are no hierarchical checkpoints or config in the repo, so the hierarchical mode needs `src.train_hierarchical` to be run first.
+- `hierarchical_config.py` at the repository root is a stray copy that differs from `src/hierarchical_config.py`; the code imports the `src/` one.
 
 ## Data and citation
 
