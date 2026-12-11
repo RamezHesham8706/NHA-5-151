@@ -14,6 +14,11 @@ from src.dataset_ms import (
     CLASS_NAMES,
 )
 
+from app.multispectral import (
+    convert_multispectral_tiff_to_npy,
+    decode_multispectral_npy,
+)
+
 
 # ============================================================
 # Configuration
@@ -154,119 +159,6 @@ class PCAInferenceCNN(nn.Module):
 # ============================================================
 # Decode NPY Image
 # ============================================================
-
-def decode_multispectral_npy(image_base64, layout):
-
-    try:
-        encoded_image = base64.b64decode(
-            image_base64,
-            validate=True,
-        )
-
-    except (binascii.Error, ValueError) as exc:
-        raise ValueError(
-            "Invalid base64 image."
-        ) from exc
-
-    if not encoded_image.startswith(b"\x93NUMPY"):
-        raise ValueError(
-            "Expected a NumPy .npy file."
-        )
-
-    try:
-        image = np.load(
-            BytesIO(encoded_image),
-            allow_pickle=False,
-        )
-
-    except (EOFError, OSError, ValueError) as exc:
-        raise ValueError(
-            "Invalid NumPy file."
-        ) from exc
-
-    if not isinstance(image, np.ndarray):
-        raise ValueError(
-            "The file must contain a NumPy array."
-        )
-
-    if image.dtype.kind not in "iuf":
-        raise ValueError(
-            "Image must contain numeric values."
-        )
-
-    if layout == "CHW":
-
-        expected_shape = (
-            CHANNELS,
-            IMAGE_HEIGHT,
-            IMAGE_WIDTH,
-        )
-
-        if image.shape != expected_shape:
-            raise ValueError(
-                f"Expected shape {expected_shape}, "
-                f"got {image.shape}."
-            )
-
-    elif layout == "HWC":
-
-        expected_shape = (
-            IMAGE_HEIGHT,
-            IMAGE_WIDTH,
-            CHANNELS,
-        )
-
-        if image.shape != expected_shape:
-            raise ValueError(
-                f"Expected shape {expected_shape}, "
-                f"got {image.shape}."
-            )
-
-        image = np.transpose(
-            image,
-            (2, 0, 1),
-        )
-
-    else:
-        raise ValueError(
-            "layout must be CHW or HWC."
-        )
-
-    return image
-
-
-# ============================================================
-# Convert GeoTIFF to NPY
-# ============================================================
-
-def convert_multispectral_tiff_to_npy(tiff_bytes):
-
-    from rasterio.errors import RasterioIOError
-    from rasterio.io import MemoryFile
-
-    try:
-
-        with MemoryFile(tiff_bytes) as memory_file:
-
-            with memory_file.open() as dataset:
-                image = dataset.read()
-
-    except RasterioIOError as exc:
-
-        raise ValueError(
-            "Invalid GeoTIFF file."
-        ) from exc
-
-    buffer = BytesIO()
-
-    np.save(
-        buffer,
-        image,
-        allow_pickle=False,
-    )
-
-    return buffer.getvalue()
-
 
 # ============================================================
 # Model Predictor

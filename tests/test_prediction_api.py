@@ -13,6 +13,7 @@ from sklearn.preprocessing import StandardScaler
 
 import app.main as api_main
 import app.inference as api_inference
+import app.onnx_inference as api_onnx
 from app.inference import convert_multispectral_tiff_to_npy
 from app.inference import PCAInferenceCNN
 from app.main import create_app
@@ -72,6 +73,10 @@ def _configure_monitor(monkeypatch, tmp_path):
     monkeypatch.delenv("EUROSAT_MS_CHECKPOINT_PATH", raising=False)
     monkeypatch.delenv("EUROSAT_MS_CHECKPOINT_URL", raising=False)
     monkeypatch.delenv("EUROSAT_MS_HIERARCHICAL_CONFIG_PATH", raising=False)
+    monkeypatch.delenv("EUROSAT_MS_ONNX_PATH", raising=False)
+    # Tests opt in to the ONNX path; by default it is treated as absent so the
+    # torch checkpoints they build are the ones under test.
+    monkeypatch.setattr(api_main, "DEFAULT_ONNX_PATH", tmp_path / "missing.onnx")
 
 
 def _configure_api(monkeypatch, tmp_path):
@@ -271,3 +276,36 @@ def test_inference_uses_checkpoint_weights_and_logs_prediction(
     assert record["predicted_class"] == CLASS_NAMES[0]
     assert record["confidence"] == pytest.approx(expected_confidence, rel=1e-5)
     assert record["timestamp"]
+
+
+def test_committed_onnx_model_serves_ten_classes(monkeypatch, tmp_path):
+    """The exported graph in the repo answers with the 10 class probabilities."""
+    pytest.importorskip("onnxruntime")
+    _configure_monitor(monkeypatch, tmp_path)
+    monkeypatch.setattr(api_main, "DEFAULT_ONNX_PATH", api_onnx.DEFAULT_ONNX_PATH)
+    assert api_onnx.DEFAULT_ONNX_PATH.is_file()
+
+    with TestClient(create_app()) as client:
+        health = client.get("/health")
+        response = client.post("/predict", json=_image_payload())
+
+    assert health.json()["model_loaded"] is True
+    assert health.json()["model_mode"] == "flat"
+    assert health.json()["detail"] == "onnxruntime: pca_smallcnn.onnx"
+    assert response.status_code == 200
+    result = response.json()
+    assert set(result["probabilities"]) == set(CLASS_NAMES)
+    assert result["predicted_class"] in CLASS_NAMES
+
+
+def test_onnx_graph_matches_the_torch_pipeline():
+    """The exported graph must reproduce the torch pipeline it replaced."""
+    pytest.importorskip("onnxruntime")
+    pytest.importorskip("onnx")
+    from src.export_onnx import compare
+
+    worst, mismatches, samples = compare(samples=10)
+
+    assert samples == 10
+    assert mismatches == 0
+    assert worst < 1e-5

@@ -8,11 +8,13 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.band_influence import compute_band_influence
-from app.inference import (
-    decode_multispectral_npy,
-    load_predictor,
-)
 from app.monitoring import PredictionMonitor
+from app.multispectral import decode_multispectral_npy
+from app.onnx_inference import (
+    DEFAULT_ONNX_PATH,
+    ONNX_PATH_ENV,
+    load_onnx_predictor,
+)
 from app.schemas import (
     BandInfluenceItem,
     BandInfluenceResponse,
@@ -27,6 +29,7 @@ CHECKPOINT_ENV = "EUROSAT_MS_CHECKPOINT_PATH"
 CHECKPOINT_URL_ENV = "EUROSAT_MS_CHECKPOINT_URL"
 HIERARCHICAL_CONFIG_ENV = "EUROSAT_MS_HIERARCHICAL_CONFIG_PATH"
 ALLOWED_ORIGINS_ENV = "EUROSAT_MS_ALLOWED_ORIGINS"
+ONNX_NOTE = "onnxruntime: pca_smallcnn.onnx"
 DEFAULT_CHECKPOINT_PATH = (
     Path(__file__).resolve().parents[1]
     / "notebooks"
@@ -67,12 +70,14 @@ def _download_checkpoint(url, destination):
 async def lifespan(application):
     application.state.predictor = None
     application.state.model_error = None
+    application.state.model_detail = None
     application.state.model_mode = None
     application.state.monitor = PredictionMonitor.from_environment()
 
     hierarchical_config = os.getenv(HIERARCHICAL_CONFIG_ENV)
     checkpoint_path = os.getenv(CHECKPOINT_ENV)
     checkpoint_url = os.getenv(CHECKPOINT_URL_ENV)
+    onnx_path = os.getenv(ONNX_PATH_ENV)
 
     if checkpoint_url and not checkpoint_path and not hierarchical_config:
         try:
@@ -84,6 +89,16 @@ async def lifespan(application):
                 f"Checkpoint download from {CHECKPOINT_URL_ENV} failed: {exc}"
             )
 
+    # The exported ONNX graph is the default: it needs neither torch nor
+    # scikit-learn, which keeps a serverless bundle small. An explicit
+    # checkpoint or hierarchical config still selects the torch path.
+    use_onnx = (
+        not hierarchical_config
+        and not checkpoint_path
+        and not checkpoint_url
+        and (onnx_path or DEFAULT_ONNX_PATH.is_file())
+    )
+
     try:
         if hierarchical_config:
             from src.hierarchical_predict import load_hierarchical_predictor
@@ -92,7 +107,15 @@ async def lifespan(application):
                 config_path=hierarchical_config
             )
             application.state.model_mode = "hierarchical"
+        elif use_onnx:
+            application.state.predictor = load_onnx_predictor(
+                onnx_path or DEFAULT_ONNX_PATH
+            )
+            application.state.model_mode = "flat"
+            application.state.model_detail = ONNX_NOTE
         else:
+            from app.inference import load_predictor
+
             application.state.predictor = load_predictor(
                 checkpoint_path or DEFAULT_CHECKPOINT_PATH
             )
@@ -129,6 +152,7 @@ def create_app():
         return {
             "service": "EuroSAT-MS prediction API",
             "model": "PCA SmallCNN (13 bands -> scaler -> 4 PCs)",
+            "backend": application.state.model_detail or "unavailable",
             "docs": "/docs",
             "health": "/health",
         }
@@ -139,7 +163,11 @@ def create_app():
         return HealthResponse(
             status="ok" if model_loaded else "degraded",
             model_loaded=model_loaded,
-            detail=request.app.state.model_error,
+            detail=(
+                request.app.state.model_error
+                if not model_loaded
+                else request.app.state.model_detail
+            ),
             model_mode=request.app.state.model_mode,
         )
 

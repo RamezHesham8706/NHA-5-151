@@ -17,3 +17,5 @@ pydantic>=2,<3
 uvicorn
 streamlit
 httpx
+onnxruntime
+onnx

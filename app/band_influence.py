@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from src.dataset_ms import SENTINEL2_BAND_ORDER
+from app.contract import SENTINEL2_BAND_ORDER
 
 
 BAND_ORDER = tuple(SENTINEL2_BAND_ORDER)

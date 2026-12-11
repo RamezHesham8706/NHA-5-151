@@ -64,3 +64,13 @@ def test_every_band_is_reported_once_in_file_order():
 def test_wrong_band_count_is_rejected():
     with pytest.raises(ValueError):
         compute_band_influence(SpreadPredictor(), np.zeros((12, 64, 64)))
+
+
+def test_app_contract_matches_the_dataset_module():
+    """app/contract.py exists so serverless runs skip torch; keep it in sync."""
+    from app.contract import CLASS_NAMES as APP_CLASSES
+    from app.contract import SENTINEL2_BAND_ORDER as APP_BANDS
+    from src.dataset_ms import CLASS_NAMES, SENTINEL2_BAND_ORDER
+
+    assert APP_BANDS == tuple(SENTINEL2_BAND_ORDER)
+    assert APP_CLASSES == tuple(CLASS_NAMES)
