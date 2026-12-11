@@ -10,3 +10,4 @@
 {"timestamp":"2026-12-10T01:17:35.623797Z","predicted_class":"Pasture","confidence":0.9992517828941345}
 {"timestamp":"2026-12-10T01:17:58.105614Z","predicted_class":"SeaLake","confidence":0.9999644756317139}
 {"timestamp":"2026-12-10T09:22:50.460735Z","predicted_class":"AnnualCrop","confidence":0.9993770718574524}
+{"timestamp":"2026-12-11T13:04:14.923016Z","predicted_class":"Highway","confidence":0.8744176626205444}

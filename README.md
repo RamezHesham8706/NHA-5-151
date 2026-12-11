@@ -141,9 +141,11 @@ uvicorn app.main:app --reload          # http://127.0.0.1:8000/docs
 streamlit run app/streamlit_app.py     # UI (uses EUROSAT_MS_API_URL)
 ```
 
-The API requires either a valid PCA-model checkpoint or a hierarchical config
-whose referenced checkpoints exist. Startup fails if the required artifact is
-missing or invalid.
+The API defaults to the PCA SmallCNN checkpoint. Startup fails if that
+checkpoint is missing or invalid. To explicitly use the included 13-band
+baseline instead, set `EUROSAT_MS_CHECKPOINT_PATH=outputs/baseline/best_model.pth`.
+Hierarchical mode can be selected with a config whose referenced checkpoints
+exist.
 
 Without `EUROSAT_MS_CHECKPOINT_PATH`, the API looks for
 `notebooks/outputs/pca/phase3/models/pca_smallcnn_best.pth`. Checkpoints are
@@ -152,8 +154,8 @@ git-ignored, so **this file is not in the repository**: generate it by running
 checkpoint must be a plain state dict whose first layer (`features.0.weight`)
 takes 4 input channels. The fitted `scaler.pkl` and `pca_transformer.pkl` are
 loaded from `outputs/pca/phase1/` (included in the repo). The baseline
-checkpoint `outputs/baseline/best_model.pth` is a 13-band model and is **not**
-accepted by the current API loader.
+checkpoint `outputs/baseline/best_model.pth` is a 13-band model and is used only
+when explicitly selected with `EUROSAT_MS_CHECKPOINT_PATH`.
 
 | Endpoint | Description |
 | --- | --- |
@@ -203,7 +205,6 @@ Last run (Python 3.12, CPU): 89 passed, 4 failed (see Known limitations).
 - Results come from one seed and short training runs (5 epochs for RGB), so they do not show variance across splits.
 - `outputs/spectral_signatures_by_class.csv` and `outputs/spectral_signatures.png` mislabel bands 9–13 (wavelength order instead of file storage order). `src/dataset_ms.py` and `reports/tables/mean_spectral_signatures.csv` use the correct order.
 - `notebooks/02_pca_analysis.ipynb` contains hardcoded local paths.
-- 4 tests in `tests/test_prediction_api.py` currently fail: they build a 13-band `SmallCNN` checkpoint, but `app/inference.py` only accepts the 4-channel PCA model (`Checkpoint does not contain features.0.weight`).
 - `outputs/hierarchical/main/` holds only `classes.json` and a 4-epoch `metrics.csv`; there are no hierarchical checkpoints or config in the repo, so the hierarchical mode needs `src.train_hierarchical` to be run first.
 - `hierarchical_config.py` at the repository root is a stray copy that differs from `src/hierarchical_config.py`; the code imports the `src/` one.
 

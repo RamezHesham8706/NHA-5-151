@@ -8,6 +8,7 @@ import joblib
 import numpy as np
 import torch
 import torch.nn as nn
+from src.model import SmallCNN
 
 from src.dataset_ms import (
     preprocess_multispectral_array,
@@ -427,44 +428,92 @@ def load_predictor(checkpoint_path):
             f"Checkpoint not found: {checkpoint_path}"
         )
 
-    # Check scaler
-    if not SCALER_PATH.is_file():
-
-        raise FileNotFoundError(
-            f"Scaler not found: {SCALER_PATH}"
-        )
-
-    # Check PCA transformer
-    if not PCA_PATH.is_file():
-
-        raise FileNotFoundError(
-            f"PCA transformer not found: {PCA_PATH}"
-        )
-
     # --------------------------------------------------------
     # Load checkpoint
     # --------------------------------------------------------
 
     try:
-
-        state_dict = torch.load(
+        checkpoint = torch.load(
             checkpoint_path,
             map_location="cpu",
-            weights_only=True,
+            weights_only=False,
         )
 
     except TypeError:
-
-        state_dict = torch.load(
+        checkpoint = torch.load(
             checkpoint_path,
             map_location="cpu",
         )
 
-    if not isinstance(state_dict, dict):
+    if not isinstance(checkpoint, dict):
 
         raise ModelContractError(
             "Invalid model checkpoint."
         )
+
+    # Standard 13-band checkpoints contain model_state_dict and metadata.
+    if "model_state_dict" in checkpoint:
+        num_channels = int(checkpoint.get("num_channels", CHANNELS))
+        if num_channels != CHANNELS:
+            raise ModelContractError(
+                f"Expected {CHANNELS} input channels, got {num_channels}."
+            )
+
+        classes_value = checkpoint.get("classes")
+        if isinstance(classes_value, dict):
+            classes = [
+                classes_value[key]
+                for key in sorted(classes_value, key=int)
+            ]
+        elif isinstance(classes_value, (list, tuple)):
+            classes = list(classes_value)
+        else:
+            classes = list(CLASS_NAMES)
+        if not classes:
+            raise ModelContractError("Checkpoint has no class names.")
+
+        model = SmallCNN(
+            num_classes=len(classes),
+            in_channels=CHANNELS,
+        )
+        model.load_state_dict(checkpoint["model_state_dict"], strict=True)
+        model.eval()
+
+        class FlatPredictor:
+            def __init__(self, model, classes):
+                self.model = model
+                self.classes = list(classes)
+
+            def predict(self, image_chw):
+                image_tensor = preprocess_multispectral_array(
+                    image_chw,
+                    num_channels=CHANNELS,
+                )
+                with torch.no_grad():
+                    logits = self.model(image_tensor.unsqueeze(0))
+                    probabilities_tensor = torch.softmax(logits, dim=1)[0]
+                probabilities = {
+                    name: float(probabilities_tensor[index].item())
+                    for index, name in enumerate(self.classes)
+                }
+                predicted_index = int(torch.argmax(probabilities_tensor).item())
+                predicted_class = self.classes[predicted_index]
+                return InferenceResult(
+                    predicted_class=predicted_class,
+                    confidence=probabilities[predicted_class],
+                    probabilities=probabilities,
+                )
+
+        return FlatPredictor(model, classes)
+
+    state_dict = checkpoint
+
+    # Check PCA artifacts
+    if not SCALER_PATH.is_file():
+        raise FileNotFoundError(f"Scaler not found: {SCALER_PATH}")
+
+    if not PCA_PATH.is_file():
+        raise FileNotFoundError(f"PCA transformer not found: {PCA_PATH}")
 
     # --------------------------------------------------------
     # Validate checkpoint architecture
