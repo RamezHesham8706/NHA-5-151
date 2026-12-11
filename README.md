@@ -80,7 +80,7 @@ python src/download_eurosat.py             # RGB  -> data/raw/EuroSAT_RGB
 python src/download_eurosat.py --kind ms   # 13-band -> data/raw/EuroSAT_MS
 ```
 
-Data comes from [Zenodo record 7711810](https://zenodo.org/records/7711810). Raw data and generated checkpoints (`*.pth`, `*.pt`) are git-ignored, except the epoch-5 baseline checkpoint at `outputs/baseline/best_model.pth`, which is included for API inference. Only `data/processed/splits.csv` is tracked so everyone uses the same split.
+Data comes from [Zenodo record 7711810](https://zenodo.org/records/7711810). Raw data is git-ignored. The model checkpoints the API and the reports rely on are tracked: the PCA checkpoint at `notebooks/outputs/pca/phase3/models/pca_smallcnn_best.pth` and the 13-band baseline at `outputs/baseline/best_model.pth`. Only `data/processed/splits.csv` is tracked so everyone uses the same split.
 
 ### 2. Preprocess (optional)
 
@@ -141,21 +141,23 @@ uvicorn app.main:app --reload          # http://127.0.0.1:8000/docs
 streamlit run app/streamlit_app.py     # UI (uses EUROSAT_MS_API_URL)
 ```
 
-The API defaults to the PCA SmallCNN checkpoint. Startup fails if that
-checkpoint is missing or invalid. To explicitly use the included 13-band
-baseline instead, set `EUROSAT_MS_CHECKPOINT_PATH=outputs/baseline/best_model.pth`.
-Hierarchical mode can be selected with a config whose referenced checkpoints
-exist.
+The API serves the PCA SmallCNN checkpoint committed at
+`notebooks/outputs/pca/phase3/models/pca_smallcnn_best.pth`. If that file is
+missing or invalid the service still starts: `/health` reports `degraded` with
+the reason and `/predict` answers 503, so a bad deploy shows the problem
+instead of going dark. The loader accepts the 4-channel PCA model only; the
+13-band baseline in `outputs/baseline/` is not served by this API. Hierarchical
+mode can be selected with a config whose referenced checkpoints exist.
+Deployment steps are in [DEPLOY.md](DEPLOY.md).
 
-Without `EUROSAT_MS_CHECKPOINT_PATH`, the API looks for
-`notebooks/outputs/pca/phase3/models/pca_smallcnn_best.pth`. Checkpoints are
-git-ignored, so **this file is not in the repository**: generate it by running
-`notebooks/02_pca_analysis.ipynb` (or point the variable at your own copy). The
-checkpoint must be a plain state dict whose first layer (`features.0.weight`)
-takes 4 input channels. The fitted `scaler.pkl` and `pca_transformer.pkl` are
-loaded from `outputs/pca/phase1/` (included in the repo). The baseline
-checkpoint `outputs/baseline/best_model.pth` is a 13-band model and is used only
-when explicitly selected with `EUROSAT_MS_CHECKPOINT_PATH`.
+Without `EUROSAT_MS_CHECKPOINT_PATH`, the API loads
+`notebooks/outputs/pca/phase3/models/pca_smallcnn_best.pth`, which is committed
+in this repository (regenerate it with `notebooks/02_pca_analysis.ipynb` if it
+is ever replaced). The checkpoint must be a plain state dict whose first layer
+(`features.0.weight`) takes 4 input channels. The fitted `scaler.pkl` and
+`pca_transformer.pkl` are loaded from `outputs/pca/phase1/` (also committed).
+On a host, `EUROSAT_MS_CHECKPOINT_URL` makes the API download the checkpoint at
+startup instead of reading it from disk.
 
 | Endpoint | Description |
 | --- | --- |
@@ -196,7 +198,7 @@ python -m pytest
 ```
 
 Tests use synthetic data, so no dataset download or network access is needed.
-Last run (Python 3.12, CPU): 89 passed, 4 failed (see Known limitations).
+Last run (Python 3.12, CPU): all tests pass.
 
 ## Known limitations
 

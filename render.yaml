@@ -1,0 +1,21 @@
+# Render blueprint for the EuroSAT-MS prediction API.
+# The Streamlit page runs on Streamlit Community Cloud and reaches this
+# service through its API_URL secret.
+services:
+  - type: web
+    name: eurosat-ms-api
+    runtime: python
+    plan: free
+    branch: main
+    buildCommand: pip install --upgrade pip && pip install --no-cache-dir -r requirements-api.txt --extra-index-url https://download.pytorch.org/whl/cpu
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: EUROSAT_MS_ALLOWED_ORIGINS
+        value: https://nha-5-151-gmwkbnmcmhrtj6ptdpwzlr.streamlit.app
+      - key: EUROSAT_MS_PREDICTION_LOG_PATH
+        value: /tmp/predictions.jsonl
+      - key: EUROSAT_MS_CHECKPOINT_URL
+        sync: false

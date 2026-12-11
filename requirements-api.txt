@@ -1,0 +1,12 @@
+# Dependencies for the API service only (Render web service).
+# Leaner than requirements.txt: no notebooks, no MLflow, no rasterio/GDAL,
+# no test tooling. The optional hierarchical mode also needs matplotlib,
+# so it needs the full requirements.txt instead.
+fastapi>=0.110
+uvicorn[standard]
+pydantic>=2,<3
+numpy
+scikit-learn
+joblib
+torch
+torchvision>=0.13

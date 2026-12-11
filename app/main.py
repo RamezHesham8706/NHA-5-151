@@ -1,8 +1,11 @@
 import os
+import shutil
+import urllib.request
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.band_influence import compute_band_influence
 from app.inference import (
@@ -18,11 +21,12 @@ from app.schemas import (
     PredictionRequest,
     PredictionResponse,
 )
-from src.hierarchical_predict import load_hierarchical_predictor
 
 
 CHECKPOINT_ENV = "EUROSAT_MS_CHECKPOINT_PATH"
+CHECKPOINT_URL_ENV = "EUROSAT_MS_CHECKPOINT_URL"
 HIERARCHICAL_CONFIG_ENV = "EUROSAT_MS_HIERARCHICAL_CONFIG_PATH"
+ALLOWED_ORIGINS_ENV = "EUROSAT_MS_ALLOWED_ORIGINS"
 DEFAULT_CHECKPOINT_PATH = (
     Path(__file__).resolve().parents[1]
     / "notebooks"
@@ -32,6 +36,33 @@ DEFAULT_CHECKPOINT_PATH = (
     / "models"
     / "pca_smallcnn_best.pth"
 )
+
+
+def _allowed_origins():
+    """CORS origins, comma separated. A single "*" allows every browser origin."""
+    raw = os.getenv(ALLOWED_ORIGINS_ENV, "*")
+    origins = [item.strip() for item in raw.split(",") if item.strip()]
+    return origins or ["*"]
+
+
+def _download_checkpoint(url, destination):
+    """Fetch the checkpoint once so a host without the git-ignored file still serves.
+
+    The file is cached at its usual path, so later starts read it from disk.
+    """
+    destination = Path(destination)
+    if destination.is_file():
+        return destination
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".part")
+    with urllib.request.urlopen(url, timeout=180) as response:
+        with temporary.open("wb") as handle:
+            shutil.copyfileobj(response, handle)
+    temporary.replace(destination)
+    return destination
+
+
 @asynccontextmanager
 async def lifespan(application):
     application.state.predictor = None
@@ -41,16 +72,38 @@ async def lifespan(application):
 
     hierarchical_config = os.getenv(HIERARCHICAL_CONFIG_ENV)
     checkpoint_path = os.getenv(CHECKPOINT_ENV)
-    if hierarchical_config:
-        application.state.predictor = load_hierarchical_predictor(
-            config_path=hierarchical_config
+    checkpoint_url = os.getenv(CHECKPOINT_URL_ENV)
+
+    if checkpoint_url and not checkpoint_path and not hierarchical_config:
+        try:
+            checkpoint_path = str(
+                _download_checkpoint(checkpoint_url, DEFAULT_CHECKPOINT_PATH)
+            )
+        except Exception as exc:  # the API stays up and reports the reason
+            application.state.model_error = (
+                f"Checkpoint download from {CHECKPOINT_URL_ENV} failed: {exc}"
+            )
+
+    try:
+        if hierarchical_config:
+            from src.hierarchical_predict import load_hierarchical_predictor
+
+            application.state.predictor = load_hierarchical_predictor(
+                config_path=hierarchical_config
+            )
+            application.state.model_mode = "hierarchical"
+        else:
+            application.state.predictor = load_predictor(
+                checkpoint_path or DEFAULT_CHECKPOINT_PATH
+            )
+            application.state.model_mode = "flat"
+    except Exception as exc:
+        # A missing or rejected checkpoint must not take the service down:
+        # /health reports it, /predict answers 503 with the same message.
+        application.state.predictor = None
+        application.state.model_error = (
+            f"{type(exc).__name__}: {exc}"
         )
-        application.state.model_mode = "hierarchical"
-    else:
-        application.state.predictor = load_predictor(
-            checkpoint_path or DEFAULT_CHECKPOINT_PATH
-        )
-        application.state.model_mode = "flat"
 
     yield
 
@@ -62,6 +115,23 @@ def create_app():
         version="1.0.0",
         lifespan=lifespan,
     )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=_allowed_origins(),
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["*"],
+    )
+
+    @application.get("/")
+    def index():
+        return {
+            "service": "EuroSAT-MS prediction API",
+            "model": "PCA SmallCNN (13 bands -> scaler -> 4 PCs)",
+            "docs": "/docs",
+            "health": "/health",
+        }
 
     @application.get("/health", response_model=HealthResponse)
     def health(request: Request):

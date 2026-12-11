@@ -29,7 +29,8 @@ from app.inference import convert_multispectral_tiff_to_npy
 from src.dataset_ms import SENTINEL2_BAND_ORDER
 
 
-DEFAULT_API_URL = os.getenv("EUROSAT_MS_API_URL", "http://127.0.0.1:8000").rstrip("/")
+DEFAULT_API_URL = "http://127.0.0.1:8000"
+API_URL_SECRET_KEY = "API_URL"
 ASSET_DIR = Path(__file__).resolve().parent / "assets" / "classes"
 TRAINING_CLASSES = (
     "AnnualCrop",
@@ -257,6 +258,51 @@ def _request_json(url, payload=None, timeout=30):
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
+
+
+def _probe_health(api_url, timeout):
+    """One /health call: (reachable, payload, error text)."""
+    try:
+        return True, _request_json(f"{api_url}/health", timeout=timeout), None
+    except urllib.error.HTTPError as exc:
+        return True, None, f"The API answered HTTP {exc.code}."
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+        return False, None, str(exc)
+
+
+def _secret_api_url():
+    """The API address set in Streamlit secrets (Community Cloud: app Secrets)."""
+    try:
+        value = st.secrets[API_URL_SECRET_KEY]
+    except Exception:  # no secrets file locally, or the key is not set
+        return None
+    value = str(value).strip()
+    return value or None
+
+
+def _resolve_api_url():
+    """Secrets first, then environment, then the local default."""
+    for candidate in (
+        _secret_api_url(),
+        os.getenv("API_URL"),
+        os.getenv("EUROSAT_MS_API_URL"),
+    ):
+        if not candidate:
+            continue
+        candidate = candidate.strip().rstrip("/")
+        if not candidate.startswith(("http://", "https://")):
+            candidate = "https://" + candidate
+        return candidate
+    return DEFAULT_API_URL
+
+
+def _connection_notice(title, detail):
+    return (
+        '<div class="card pad"><div class="ch"><h2>API connection</h2>'
+        '<span>setup</span></div>'
+        f'<div class="alert"><div class="tag">{title}</div>'
+        f'<div class="tx">{detail}</div></div></div>'
+    )
 
 
 def _valid_shape(image, layout):
@@ -610,29 +656,65 @@ def _footer_html():
 st.set_page_config(page_title="Land cover", layout="wide")
 st.markdown(CSS, unsafe_allow_html=True)
 
-api_url = DEFAULT_API_URL
+api_url = _resolve_api_url()
+configured_api_url = api_url != DEFAULT_API_URL
 model_available = False
 model_mode = None
-status_detail = None
-try:
-    health = _request_json(f"{api_url}/health", timeout=8)
+api_reachable, health, status_detail = _probe_health(api_url, 8)
+if not api_reachable:
+    # Free hosts sleep when idle; the first visit has to wait for a cold start.
+    with st.spinner("Waiting for the API service to wake up..."):
+        api_reachable, health, status_detail = _probe_health(api_url, 60)
+if health:
     model_available = bool(health.get("model_loaded"))
     model_mode = health.get("model_mode")
     status_detail = health.get("detail")
-except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
-    status_detail = str(exc)
 
-pill = (
-    '<div class="status"><i></i>API ok · model loaded</div>'
-    if model_available
-    else '<div class="status warn"><i></i>API unreachable</div>'
-)
+if model_available:
+    pill = '<div class="status"><i></i>API ok · model loaded</div>'
+elif api_reachable:
+    pill = '<div class="status warn"><i></i>API up · model not loaded</div>'
+else:
+    pill = '<div class="status warn"><i></i>API unreachable</div>'
+
 
 _markdown(
     f'<div class="hdr"><div class="mark"></div><div class="word">Land cover</div>'
     f'<div class="sub">EuroSAT-MS · DEPI Round 5 · Project 6</div>'
     f'<div class="right">{pill}</div></div>'
 )
+
+if not api_reachable:
+    if configured_api_url:
+        _markdown(
+            _connection_notice(
+                "OFFLINE",
+                f"Could not reach the prediction API at <b>{api_url}</b>: "
+                f"{status_detail}. Start the API service, then check that "
+                f"API_URL points at it.",
+            )
+        )
+    else:
+        _markdown(
+            _connection_notice(
+                "NOT SET",
+                "No API address is configured, so the page is trying "
+                f"<b>{DEFAULT_API_URL}</b>, which only exists on a local "
+                "machine. Set <b>API_URL</b> in the app's Secrets "
+                "(Streamlit Community Cloud: Settings, then Secrets) to the "
+                "deployed API address, for example "
+                "<b>https://your-api.onrender.com</b>.",
+            )
+        )
+elif not model_available:
+    _markdown(
+        _connection_notice(
+            "NO MODEL",
+            f"The API is running but no model is loaded: {status_detail}. "
+            "Set EUROSAT_MS_CHECKPOINT_URL on the API service so the "
+            "checkpoint is downloaded at startup.",
+        )
+    )
 
 upload_column, layout_column, connection_column = st.columns([2.3, 0.7, 1.1])
 
@@ -652,7 +734,7 @@ with layout_column:
     )
 
 with connection_column:
-    api_url = st.text_input("API URL", value=DEFAULT_API_URL).rstrip("/")
+    api_url = st.text_input("API URL", value=api_url).rstrip("/")
 
 analysis = None
 error_text = None
@@ -785,3 +867,4 @@ if classes_html:
     _markdown(classes_html)
 
 _markdown(_footer_html())
+

@@ -3,6 +3,7 @@ __pycache__/
 .venv/
 venv/
 .env
+.streamlit/secrets.toml
 *.tif
 *.tiff
 *.jp2
@@ -17,3 +18,4 @@ models/*
 .DS_Store
 .pytest_cache/
 *.egg-info/
+DEPLOY.md

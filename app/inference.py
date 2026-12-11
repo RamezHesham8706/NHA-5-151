@@ -14,15 +14,6 @@ from src.dataset_ms import (
     CLASS_NAMES,
 )
 
-from src.dataset_ms import (
-    preprocess_multispectral_array,
-    CLASS_NAMES,
-)
-
-
-# ============================================================
-# Configuration
-# ============================================================
 
 # ============================================================
 # Configuration
