@@ -141,7 +141,10 @@ uvicorn app.main:app --reload          # http://127.0.0.1:8000/docs
 streamlit run app/streamlit_app.py     # UI (uses EUROSAT_MS_API_URL)
 ```
 
-The API serves the PCA SmallCNN checkpoint committed at
+The API serves the exported ONNX graph of the PCA SmallCNN pipeline
+(`notebooks/outputs/pca/phase3/models/pca_smallcnn.onnx`), which runs on
+onnxruntime alone: rebuild it with `python -m src.export_onnx` after
+retraining. The torch checkpoint committed at
 `notebooks/outputs/pca/phase3/models/pca_smallcnn_best.pth`. If that file is
 missing or invalid the service still starts: `/health` reports `degraded` with
 the reason and `/predict` answers 503, so a bad deploy shows the problem
@@ -157,7 +160,9 @@ is ever replaced). The checkpoint must be a plain state dict whose first layer
 (`features.0.weight`) takes 4 input channels. The fitted `scaler.pkl` and
 `pca_transformer.pkl` are loaded from `outputs/pca/phase1/` (also committed).
 On a host, `EUROSAT_MS_CHECKPOINT_URL` makes the API download the checkpoint at
-startup instead of reading it from disk.
+startup instead of reading it from disk, and `EUROSAT_MS_ONNX_PATH` points it at
+a different exported graph. Serverless deployment (Vercel) is documented in
+[DEPLOY.md](DEPLOY.md).
 
 | Endpoint | Description |
 | --- | --- |

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "pip install --no-cache-dir -r requirements-vercel.txt",
+  "functions": {
+    "app/main.py": {
+      "maxDuration": 60,
+      "excludeFiles": "{cloudflared.exe,*.exe,reports/**,data/**,tests/**,outputs/**,notebooks/**/*.ipynb,notebooks/outputs/pca/phase3/figures/**,notebooks/outputs/pca/phase3/models/*.pth,.git/**,**/__pycache__/**,**/*.pyc,*.zip}"
+    }
+  },
+  "env": {
+    "EUROSAT_MS_PREDICTION_LOG_PATH": "/tmp/predictions.jsonl",
+    "EUROSAT_MS_ALLOWED_ORIGINS": "https://nha-5-151-gmwkbnmcmhrtj6ptdpwzlr.streamlit.app"
+  }
+}

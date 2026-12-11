@@ -1,0 +1,7 @@
+# Dependencies for the Vercel function (ONNX path only).
+# No torch, no scikit-learn, no joblib: the scaler and PCA are folded into
+# notebooks/outputs/pca/phase3/models/pca_smallcnn.onnx.
+fastapi>=0.110
+pydantic>=2,<3
+numpy
+onnxruntime
