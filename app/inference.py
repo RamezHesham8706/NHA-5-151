@@ -14,6 +14,15 @@ from src.dataset_ms import (
     CLASS_NAMES,
 )
 
+from src.dataset_ms import (
+    preprocess_multispectral_array,
+    CLASS_NAMES,
+)
+
+
+# ============================================================
+# Configuration
+# ============================================================
 
 # ============================================================
 # Configuration
@@ -450,7 +459,7 @@ def load_predictor(checkpoint_path):
         state_dict = torch.load(
             checkpoint_path,
             map_location="cpu",
-            weights_only=True,
+            weights_only=False,
         )
 
     except TypeError:

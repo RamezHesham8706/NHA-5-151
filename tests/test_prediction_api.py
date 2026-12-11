@@ -3,12 +3,17 @@ import io
 import json
 
 import numpy as np
+import joblib
 import pytest
 import torch
 from fastapi.testclient import TestClient
+from sklearn.decomposition import PCA
+from sklearn.preprocessing import StandardScaler
 
 import app.main as api_main
+import app.inference as api_inference
 from app.inference import convert_multispectral_tiff_to_npy
+from app.inference import PCAInferenceCNN
 from app.main import create_app
 from src.dataset_ms import preprocess_multispectral_array
 from src.model import SmallCNN
@@ -102,15 +107,33 @@ def test_api_startup_uses_default_checkpoint_when_environment_is_unset(
     monkeypatch, tmp_path
 ):
     _configure_monitor(monkeypatch, tmp_path)
-    checkpoint_path = tmp_path / "default-checkpoint.pth"
-    _write_controlled_checkpoint(checkpoint_path)
+
+    rng = np.random.default_rng(42)
+    samples = rng.random((32, 13))
+    scaler = StandardScaler().fit(samples)
+    pca = PCA(n_components=4).fit(scaler.transform(samples))
+    scaler_path = tmp_path / "scaler.pkl"
+    pca_path = tmp_path / "pca.pkl"
+    joblib.dump(scaler, scaler_path)
+    joblib.dump(pca, pca_path)
+    monkeypatch.setattr(api_inference, "SCALER_PATH", scaler_path)
+    monkeypatch.setattr(api_inference, "PCA_PATH", pca_path)
+
+    checkpoint_path = tmp_path / "pca-smallcnn.pth"
+    model = PCAInferenceCNN(num_classes=10, in_channels=4)
+    torch.save(model.state_dict(), checkpoint_path)
     monkeypatch.setattr(api_main, "DEFAULT_CHECKPOINT_PATH", checkpoint_path)
 
     with TestClient(create_app()) as client:
         response = client.get("/health")
+        prediction = client.post("/predict", json=_image_payload())
 
     assert response.status_code == 200
     assert response.json()["model_loaded"] is True
+    assert prediction.status_code == 200
+    assert set(prediction.json()["probabilities"]) == set(
+        api_inference.CLASS_NAMES
+    )
 
 
 def test_api_startup_requires_default_checkpoint_when_environment_is_unset(
