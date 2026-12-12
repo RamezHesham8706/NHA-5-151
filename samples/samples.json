@@ -1,0 +1,146 @@
+{
+ "sample_01": {
+  "label": "water",
+  "note": "Lake Burullus, open water",
+  "lat": 31.55,
+  "lon": 30.72,
+  "date": "2026-11-18",
+  "pred": "SeaLake",
+  "confidence": 1.0
+ },
+ "sample_02": {
+  "label": "water",
+  "note": "Lake Idku, shoreline",
+  "lat": 31.255,
+  "lon": 30.25,
+  "date": "2026-11-18",
+  "pred": "SeaLake",
+  "confidence": 0.903
+ },
+ "sample_03": {
+  "label": "water",
+  "note": "Rosetta Nile mouth",
+  "lat": 31.46,
+  "lon": 30.37,
+  "date": "2026-11-18",
+  "pred": "SeaLake",
+  "confidence": 0.927
+ },
+ "sample_04": {
+  "label": "water",
+  "note": "Nile channel through Cairo",
+  "lat": 30.05,
+  "lon": 31.23,
+  "date": "2026-11-18",
+  "pred": "River",
+  "confidence": 0.895
+ },
+ "sample_05": {
+  "label": "cropland",
+  "note": "irrigated field blocks, east Delta",
+  "lat": 30.95,
+  "lon": 31.05,
+  "date": "2026-09-27",
+  "pred": "Pasture",
+  "confidence": 0.581
+ },
+ "sample_06": {
+  "label": "cropland",
+  "note": "field blocks near Kafr el-Sheikh",
+  "lat": 31.02,
+  "lon": 31.28,
+  "date": "2026-09-27",
+  "pred": "PermanentCrop",
+  "confidence": 0.582
+ },
+ "sample_07": {
+  "label": "cropland",
+  "note": "field blocks near Mansoura",
+  "lat": 31.02,
+  "lon": 31.42,
+  "date": "2026-09-14",
+  "pred": "Industrial",
+  "confidence": 0.372
+ },
+ "sample_08": {
+  "label": "cropland",
+  "note": "Delta farmland",
+  "lat": 30.9,
+  "lon": 31.1,
+  "date": "2026-10-24",
+  "pred": "Highway",
+  "confidence": 0.938
+ },
+ "sample_09": {
+  "label": "built-up",
+  "note": "Tanta, dense built-up",
+  "lat": 30.79,
+  "lon": 31.0,
+  "date": "2026-09-27",
+  "pred": "Residential",
+  "confidence": 0.998
+ },
+ "sample_10": {
+  "label": "built-up",
+  "note": "Cairo, dense built-up",
+  "lat": 30.06,
+  "lon": 31.25,
+  "date": "2026-11-18",
+  "pred": "Residential",
+  "confidence": 1.0
+ },
+ "sample_11": {
+  "label": "built-up",
+  "note": "Alexandria, dense built-up",
+  "lat": 31.2,
+  "lon": 29.92,
+  "date": "2026-11-18",
+  "pred": "Residential",
+  "confidence": 0.708
+ },
+ "sample_12": {
+  "label": "bare ground / desert",
+  "note": "Western Desert, gravel plain and track",
+  "lat": 30.55,
+  "lon": 29.6,
+  "date": "2026-10-12",
+  "pred": "AnnualCrop",
+  "confidence": 0.98
+ },
+ "sample_13": {
+  "label": "bare ground / desert",
+  "note": "dune field south of Lake Qarun",
+  "lat": 29.55,
+  "lon": 30.45,
+  "date": "2026-11-11",
+  "pred": "AnnualCrop",
+  "confidence": 0.997
+ },
+ "sample_14": {
+  "label": "bare ground / desert",
+  "note": "limestone plateau, Western Desert",
+  "lat": 30.45,
+  "lon": 29.75,
+  "date": "2026-10-12",
+  "pred": "AnnualCrop",
+  "confidence": 0.975
+ },
+ "sample_15": {
+  "label": "trees / orchards",
+  "note": "orchard / tree-crop blocks, central Delta",
+  "lat": 31.05,
+  "lon": 30.6,
+  "date": "2026-11-18",
+  "pred": "Highway",
+  "confidence": 0.392
+ },
+ "sample_16": {
+  "label": "trees / orchards",
+  "note": "Beheira, tree-crop and field mosaic",
+  "lat": 30.6,
+  "lon": 30.5,
+  "date": "2026-09-17",
+  "pred": "PermanentCrop",
+  "confidence": 0.986
+ }
+}

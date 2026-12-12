@@ -26,8 +26,9 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from app.band_influence import BAND_DETAILS, BAND_ORDER
-from app.inference import convert_multispectral_tiff_to_npy
-from src.dataset_ms import SENTINEL2_BAND_ORDER
+from app.multispectral import convert_multispectral_tiff_to_npy
+from app.theme import build_css, scene as theme_scene, THEMES
+from app.contract import SENTINEL2_BAND_ORDER
 
 
 DEFAULT_API_URL = "http://127.0.0.1:8000"
@@ -63,207 +64,9 @@ TRAINING_CLASSES = (
 # ratio. The same stops draw the swatches and the legend, so they cannot drift.
 RAMP = ((0.0, (255, 255, 255)), (0.5, (0x2C, 0x7A, 0x57)), (1.0, (0x0E, 0x3B, 0x2E)))
 
-CSS = """
-<style>
-html, body, [class*="st-"], .stApp {
-  font-family: Inter, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
-.stApp, [data-testid="stAppViewContainer"] { background: #FAF8F3 !important; color: #17251F !important; }
-.stApp, .stApp * { color-scheme: light; }
-.stMarkdown, .stMarkdown p, .stMarkdown li, .stMarkdown h1, .stMarkdown h2,
-.stMarkdown span, .stMarkdown div { color: #17251F; }
-[data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label { color: #98A29B !important; }
-header[data-testid="stHeader"], #MainMenu, footer { display: none; }
-.block-container { padding: 0.3rem 2.6rem 0.4rem; max-width: 1480px; }
-[data-testid="stVerticalBlock"] { gap: 1rem !important; }
-[data-testid="stHorizontalBlock"] { gap: 1.25rem !important; }
-/* Streamlit pulls every markdown block up by 16px; that was closing the gap
-   between the cards, so neutralise it here. */
-[data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
-.mono { font-variant-numeric: tabular-nums; }
-.card { background: #fff; border: 1px solid #EAE5D9; border-radius: 18px;
-  box-shadow: 0 1px 2px rgba(23,37,31,.04), 0 12px 28px -22px rgba(23,37,31,.2); }
+SAMPLES_DIR = PROJECT_ROOT / "samples"
+SAMPLES_MANIFEST = SAMPLES_DIR / "samples.json"
 
-/* header */
-.hdr { display: flex; align-items: center; gap: 12px; padding: 6px 2px 2px; }
-.hdr .logo { width: 26px; height: 26px; display: block; flex: none; }
-.word { font-size: 14.5px; font-weight: 600; letter-spacing: -.01em; }
-.sub { font-size: 11.5px; color: #8B948D; }
-.hdr .right { margin-left: auto; }
-.status { height: 30px; padding: 0 13px; border-radius: 15px; background: #EAF2ED;
-  color: #14503F; font-size: 11.5px; font-weight: 600; display: inline-flex;
-  align-items: center; gap: 7px; }
-.status.warn { background: #FCF3E9; color: #8A5A25; }
-.status i { width: 6px; height: 6px; border-radius: 50%; background: #2F9E6B; }
-.status.warn i { background: #B9722F; }
-
-/* hero */
-.hero { padding: 14px 22px; display: flex; gap: 20px; }
-.tilebox { width: 86px; flex: none; }
-.tilebox img { width: 86px; height: 86px; border-radius: 12px; display: block;
-  image-rendering: pixelated; }
-.tilebox .f { font-size: 11px; font-weight: 600; margin-top: 8px; white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis; }
-.tilebox .m { font-size: 9px; color: #8B948D; margin-top: 2px; }
-.mid { flex: 1; min-width: 0; }
-.eyebrow { font-size: 9.5px; font-weight: 700; letter-spacing: .16em; color: #B9722F; }
-.hero h1 { font-size: 28px; font-weight: 600; letter-spacing: -.03em; line-height: 1.05;
-  margin: 6px 0 0; }
-.line { font-size: 11.5px; color: #5C6A63; margin-top: 6px; }
-.line b { color: #17251F; font-weight: 600; }
-.meter { margin-top: 11px; }
-.mbar { position: relative; height: 10px; border-radius: 5px; background: #EDEAE1; }
-.mbar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px;
-  background: #14503F; }
-.mbar .fill.soft { background: #3E7D68; }
-.mbar .tick { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #B9722F;
-  border-radius: 1px; }
-.mread { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; font-size: 10px;
-  color: #98A29B; }
-.mread .t { color: #B9722F; font-weight: 600; }
-.mread .end { margin-left: auto; }
-.chips { display: flex; gap: 7px; margin-top: 10px; flex-wrap: wrap; }
-.c1 { height: 24px; padding: 0 10px; border-radius: 12px; background: #EAF2ED;
-  color: #14503F; font-size: 10.5px; font-weight: 600; display: inline-flex;
-  align-items: center; gap: 5px; }
-.c1.alert { background: #FCF3E9; color: #8A5A25; }
-.c1 i { width: 5px; height: 5px; border-radius: 50%; background: #2F9E6B; }
-.c1.alert i { background: #B9722F; }
-.c2 { height: 24px; padding: 0 10px; border-radius: 12px; border: 1px solid #E4DFD3;
-  color: #5C6A63; font-size: 10.5px; display: inline-flex; align-items: center; }
-.stats { width: 208px; flex: none; display: flex; flex-direction: column; gap: 7px; }
-.stat { background: #F6F3EA; border-radius: 11px; padding: 9px 13px; }
-.stat b { font-size: 16.5px; font-weight: 600; letter-spacing: -.02em; }
-.stat span { display: block; font-size: 10px; color: #8B948D; margin-top: 1px; }
-
-/* cards */
-.pad { padding: 12px 22px; }
-.ch { display: flex; align-items: baseline; margin-bottom: 7px; }
-.ch h2 { font-size: 12.5px; font-weight: 600; margin: 0; }
-.ch span { margin-left: auto; font-size: 10px; color: #98A29B; }
-
-/* band card */
-.bh { display: flex; align-items: baseline; margin-bottom: 2px; }
-.bh h2 { font-size: 13px; font-weight: 600; margin: 0; }
-.bh .note { margin-left: auto; font-size: 10px; color: #98A29B; }
-.bh .note b { color: #5C6A63; font-weight: 600; }
-.strip { display: flex; gap: 9px; margin-top: 9px; }
-.bcell { flex: 1; min-width: 0; }
-.bcell .v { font-size: 11.5px; font-weight: 600; margin-bottom: 5px; }
-.bcell .sw { height: 22px; border-radius: 6px; border: 1px solid rgba(23,37,31,.07); }
-.bcell .n { font-size: 10.5px; font-weight: 600; margin-top: 6px; }
-.bcell .d { font-size: 10.5px; color: #6B776F; margin-top: 2px; white-space: nowrap; }
-
-/* band profile */
-.zrow { display: flex; align-items: center; gap: 10px; height: 19px; font-size: 11.5px;
-  color: #3D4A43; }
-.zrow .n { width: 40px; font-weight: 600; }
-.zrow .lab { width: 132px; font-size: 10px; color: #8B948D; white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis; }
-.ztrack { flex: 1; position: relative; height: 8px; background: #F1EEE5; border-radius: 4px; }
-.ztrack .mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px;
-  background: #D8D2C4; }
-.ztrack i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
-.ztrack i.pos { background: #2C7A57; }
-.ztrack i.neg { background: #B9722F; }
-.zrow .v { width: 54px; text-align: right; font-weight: 600; }
-.lg { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 9.5px;
-  color: #8B948D; }
-.lg .ramp { width: 88px; height: 6px; border-radius: 3px; }
-.legend { display: flex; align-items: center; gap: 10px; margin-top: 7px; font-size: 10px;
-  color: #98A29B; }
-.legend .ramp { width: 130px; height: 7px; border-radius: 4px; border: 1px solid #EAE5D9; }
-.legend .ord { margin-left: auto; }
-
-/* probabilities */
-.prow { display: flex; align-items: center; gap: 11px; height: 14px; font-size: 11.5px;
-  color: #3D4A43; }
-.prow .n { width: 172px; }
-.prow .b { flex: 1; height: 6px; background: #F1EEE5; border-radius: 3px; overflow: hidden; }
-.prow .b i { display: block; height: 100%; background: #C7D2CB; }
-.prow .v { width: 44px; text-align: right; font-size: 11px; color: #6B776F; }
-.prow.top { background: #F1F6F2; margin: -2px -10px; padding: 2px 10px; border-radius: 7px; }
-.prow.top .n { font-weight: 600; color: #14503F; }
-.prow.top .b i { background: #14503F; }
-.prow.top .v { color: #14503F; font-weight: 600; }
-
-/* monitoring */
-.mrow { display: flex; font-size: 11px; color: #5C6A63; padding: 5px 0;
-  border-bottom: 1px solid #F1EDE3; }
-.mrow b { margin-left: auto; font-weight: 600; color: #17251F; }
-.alert { margin-top: 12px; background: #FCF3E9; border: 1px solid #F0D9BF; border-radius: 10px;
-  padding: 8px 11px; display: flex; gap: 9px; align-items: center; }
-.alert .tag { background: #B9722F; color: #fff; font-size: 9px; font-weight: 700;
-  letter-spacing: .06em; padding: 3px 6px; border-radius: 5px; flex: none; }
-.alert .tx { font-size: 10.5px; color: #7A5327; }
-.recent { display: flex; align-items: flex-end; gap: 5px; height: 22px; margin-top: 9px; }
-.recent i { flex: 1; background: #DCE4DE; border-radius: 1px; }
-.recent i.lo { background: #E3B98A; }
-
-/* reference strip */
-.rhead { display: flex; align-items: baseline; margin-bottom: 6px; }
-.rhead .l { font-size: 10px; font-weight: 600; letter-spacing: .14em; color: #8B948D; }
-.rhead .r { margin-left: auto; font-size: 10px; color: #98A29B; }
-.rrow { display: flex; justify-content: space-between; gap: 4px; }
-.rtile { width: 34px; }
-.rtile img { width: 34px; height: 34px; border-radius: 4px; display: block;
-  image-rendering: pixelated; border: 1px solid #E7E2D6; opacity: .9; }
-.rtile span { display: block; font-size: 7.2px; letter-spacing: -.01em; white-space: nowrap; color: #8B948D; margin-top: 3px;
-  line-height: 1.15; }
-.rtile.on img { border: 2px solid #14503F; opacity: 1; }
-.rtile.on span { color: #14503F; font-weight: 600; }
-
-.foot { text-align: center; font-size: 10.5px; color: #98A29B; padding: 0; }
-.foot b { color: #5C6A63; font-weight: 600; }
-.empty { padding: 34px 24px; text-align: center; }
-.empty h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
-.empty p { font-size: 11.5px; color: #8B948D; margin: 0; }
-
-/* empty state */
-.placeholder { width: 82px; height: 82px; border-radius: 12px; border: 1px dashed #D8D2C4;
-  background: #FBFAF6; display: flex; align-items: center; justify-content: center;
-  text-align: center; font-size: 9px; color: #A9B3AC; line-height: 1.3; padding: 8px; }
-.dash { color: #BFC8C2; font-weight: 600; }
-.sw.blank { background: #FCFBF8; border: 1px dashed #E2DDD1; }
-/* widgets */
-div[data-testid="stFileUploaderDropzone"] { padding: 5px 10px; border: 1px dashed #D8D2C4;
-  border-radius: 12px; background: #FFFFFF !important; min-height: 0; }
-[data-testid="stFileUploaderDropzone"]:hover { border-color: #2C7A57; }
-[data-testid="stFileUploaderDropzone"] span,
-[data-testid="stFileUploaderDropzone"] small,
-[data-testid="stFileUploaderDropzone"] p { color: #8B948D !important; }
-[data-testid="stFileChip"] { background: #F6F3EA !important; }
-[data-testid="stFileChip"] * { color: #17251F !important; }
-[data-testid="stFileChip"] svg { fill: #14503F !important; }
-/* The add-files control is an icon-only button whose glyph is a Material
-   ligature, which renders as the bare word "add" when the icon font is missing.
-   The glyph is hidden and the button carries a text label instead, so it stays
-   visible and readable in either theme. */
-[data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-borderlessIcon"] {
-  background: #EAF2ED !important; border-radius: 9px; padding: 4px 10px; min-width: 0; }
-[data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-borderlessIcon"] span[data-testid="stIconMaterial"] {
-  display: none; }
-[data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-borderlessIcon"]::after {
-  content: "Replace file"; font-size: 11px; font-weight: 600; color: #14503F; white-space: nowrap; }
-[data-testid="stIconMaterial"] { display: none; }
-div[data-testid="stFileUploaderDropzone"] span, div[data-testid="stFileUploaderDropzone"] small {
-  font-size: 11px; color: #8B948D; }
-div[data-testid="stWidgetLabel"] p { font-size: 10px; letter-spacing: .12em;
-  color: #98A29B; font-weight: 600; }
-[data-testid="stSelectbox"] div[data-baseweb="select"] > div { border-radius: 10px;
-  border-color: #E4DFD3; background: #FFFFFF !important; color: #17251F !important;
-  font-size: 12px; min-height: 38px; }
-[data-testid="stSelectbox"] div[data-baseweb="select"] svg { fill: #5C6A63 !important; }
-[data-baseweb="popover"] ul { background: #FFFFFF !important; }
-[data-baseweb="popover"] li { color: #17251F !important; }
-[data-testid="stExpander"] details { border: 1px solid #E4DFD3; border-radius: 12px;
-  background: #fff; }
-[data-testid="stExpander"] summary p { font-size: 11.5px; color: #5C6A63; }
-[data-testid="stTextInput"] input { border-radius: 10px; font-size: 12px; background: #FFFFFF !important;
-  color: #17251F !important; -webkit-text-fill-color: #17251F !important; }
-</style>
-"""
 
 
 def _markdown(html):
@@ -339,6 +142,72 @@ def _connection_notice(title, detail):
         f'<div class="alert"><div class="tag">{title}</div>'
         f'<div class="tx">{detail}</div></div></div>'
     )
+
+
+NO_SAMPLE = "— pick a sample —"
+
+
+@st.cache_data(show_spinner=False)
+def _sample_manifest():
+    try:
+        return json.loads(SAMPLES_MANIFEST.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _sample_names():
+    manifest = _sample_manifest()
+    if manifest:
+        return sorted(manifest)
+    if SAMPLES_DIR.is_dir():
+        return sorted(path.stem for path in SAMPLES_DIR.glob("sample_*.npy"))
+    return []
+
+
+def _remove_baseline_offset(file_bytes, image, layout):
+    """Drop the +1000 DN offset that Sentinel-2 baseline 04.00 and later carry.
+
+    The training tiles predate that baseline, so a raw recent tile would reach
+    the model a thousand DN brighter in every band. The offset is detected on
+    the cirrus band, which sits near zero once it is removed and near 1000 while
+    it is still in: that keeps the correction off tiles that do not need it.
+    """
+    array = np.asarray(image, dtype=np.float32)
+    if layout == "HWC":
+        array = np.transpose(array, (2, 0, 1))
+    if array.ndim != 3 or array.shape[0] != 13 or float(array.max()) <= 1.0:
+        return file_bytes, False
+    if float(np.median(array[9])) <= 200.0:
+        return file_bytes, False
+    fixed = np.clip(array - 1000.0, 0.0, None)
+    if layout == "HWC":
+        fixed = np.transpose(fixed, (1, 2, 0))
+    buffer = io.BytesIO()
+    np.save(buffer, np.ascontiguousarray(fixed, dtype=np.float32))
+    return buffer.getvalue(), True
+
+
+def _reveal_html(filename, prediction):
+    """For a sample tile: what we call it, and what the model called it."""
+    name = Path(filename).stem
+    entry = _sample_manifest().get(name, {})
+    reading = entry.get("label") or "unlabelled"
+    note = entry.get("note") or ""
+    called = prediction["predicted_class"]
+    confidence = float(prediction["confidence"])
+    agree = "agree" if called == entry.get("pred") else "differ"
+    tone = "" if agree == "agree" else " alert"
+    return f"""
+<div class="card reveal">
+  <div><div class="k">SAMPLE</div><div class="v">{name}</div></div>
+  <div class="sep"></div>
+  <div><div class="k">OUR READING</div><div class="v">{reading}</div></div>
+  <div class="sep"></div>
+  <div><div class="k">MODEL SAID</div>
+    <div class="v">{called} · {confidence * 100:.0f}%</div></div>
+  <div class="note">{note} · human reading by eye, not ground truth</div>
+</div>
+"""
 
 
 def _valid_shape(image, layout):
@@ -418,8 +287,8 @@ def _analyse(api_url, file_bytes, layout):
 
 def _empty_hero_html(band_count, class_count, monitored, window, threshold, accuracy=None):
     accuracy_chip = (
-        f'<div class="c2">recorded evaluation on the EuroSAT test split: '
-        f'{accuracy * 100:.2f}%</div>'
+        f'<div class="c2">PCA SmallCNN · 4 PCs · '
+        f'{accuracy * 100:.2f}% recorded test accuracy</div>'
         if accuracy
         else ""
     )
@@ -432,8 +301,9 @@ def _empty_hero_html(band_count, class_count, monitored, window, threshold, accu
   <div class="mid">
     <div class="eyebrow">PREDICTION</div>
     <h1 class="dash">Awaiting a tile</h1>
-    <div class="line">Upload a 13-band .npy array or a GeoTIFF above. The page then fills
-      in the verdict, the band influence, the class scores and the monitoring state.</div>
+    <div class="line">Upload a 13-band .npy array or a GeoTIFF above, or pick one of the
+      real Sentinel-2 tiles in <b>Try a sample</b>. The page then fills in the verdict,
+      the band influence, the class scores and the monitoring state.</div>
     {_meter_html(0.0, threshold)}
     <div class="chips">
       <div class="c2">No prediction yet</div>
@@ -673,7 +543,7 @@ def _logo_markup():
 
 
 def _hero_html(prediction, preview, filename, meta, threshold, latency, model_label,
-               accuracy=None, ood=None):
+               accuracy=None, ood=None, offset_removed=False):
     predicted = prediction["predicted_class"]
     confidence = float(prediction["confidence"])
     above = confidence >= threshold
@@ -683,13 +553,18 @@ def _hero_html(prediction, preview, filename, meta, threshold, latency, model_la
         else '<div class="c1 alert"><i></i>Below threshold</div>'
     )
     accuracy_text = (
-        f" · recorded evaluation on the EuroSAT test split: <b>{accuracy * 100:.2f}%</b>"
+        f" · PCA SmallCNN · 4 PCs · <b>{accuracy * 100:.2f}%</b> recorded test accuracy"
         if accuracy
         else ""
     )
     ood_chip = (
         '<div class="c1 alert"><i></i>Outside training range</div>'
         if ood and ood.get("flagged")
+        else ""
+    )
+    offset_chip = (
+        '<div class="c2">baseline 04.00+ offset removed (1000 DN)</div>'
+        if offset_removed
         else ""
     )
     mode = prediction.get("model_mode", "flat")
@@ -727,6 +602,7 @@ def _hero_html(prediction, preview, filename, meta, threshold, latency, model_la
       {ood_chip}
       <div class="c2">{mode_text}</div>
       <div class="c2">{latency:.0f} ms</div>
+      {offset_chip}
     </div>
   </div>
 </div>
@@ -847,25 +723,8 @@ def _classes_html(predicted_class):
 """
 
 
-def _test_accuracy():
-    path = PROJECT_ROOT / "outputs" / "evaluation" / "evaluation_summary.json"
-    try:
-        summary = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return None
-    percent = summary.get("test_accuracy_percent")
-    samples = summary.get("test_samples")
-    if percent is None or samples is None:
-        return None
-    return f"<b>{percent:.2f}%</b> test accuracy on {samples:,} images"
-
-
 def _footer_html():
-    pieces = ["EuroSAT · 27,000 tiles · 10 classes"]
-    accuracy = _test_accuracy()
-    if accuracy:
-        pieces.append(accuracy)
-    pieces.append("single seed 42")
+    pieces = ["EuroSAT · 27,000 tiles · 10 classes", "single seed 42"]
     return '<div class="foot">' + " · ".join(pieces) + "</div>"
 
 
@@ -874,7 +733,14 @@ st.set_page_config(
     page_icon=str(LOGO_PNG) if LOGO_PNG.is_file() else "🛰",
     layout="wide",
 )
-st.markdown(CSS, unsafe_allow_html=True)
+
+if "theme" not in st.session_state:
+    st.session_state.theme = "night"
+theme_key = st.session_state.theme if st.session_state.theme in THEMES else "night"
+palette = THEMES[theme_key]
+
+_markdown(theme_scene(theme_key))
+st.markdown(build_css(theme_key), unsafe_allow_html=True)
 
 api_url = _resolve_api_url()
 configured_api_url = api_url != DEFAULT_API_URL
@@ -899,11 +765,20 @@ else:
     pill = '<div class="status warn"><i></i>API unreachable</div>'
 
 
-_markdown(
-    f'<div class="hdr">{_logo_markup()}<div class="word">Land cover</div>'
-    f'<div class="sub">EuroSAT-MS · DEPI Round 5 · Project 6</div>'
-    f'<div class="right">{pill}</div></div>'
-)
+head_col, switch_col = st.columns([8.6, 1.1], vertical_alignment="center")
+
+with head_col:
+    _markdown(
+        f'<div class="hdr">{_logo_markup()}<div class="word">Land cover</div>'
+        f'<div class="sub">EuroSAT-MS · DEPI Round 5 · Project 6</div>'
+        f'<div class="right">{pill}</div></div>'
+    )
+
+with switch_col:
+    if st.button(f"☀ {palette['other']}" if theme_key == "night" else f"☾ {palette['other']}",
+                 key="theme_toggle", help="Switch between Night Field and Day Field"):
+        st.session_state.theme = "day" if theme_key == "night" else "night"
+        st.rerun()
 
 if not api_reachable:
     if configured_api_url:
@@ -937,7 +812,9 @@ elif not model_available:
         )
     )
 
-upload_column, layout_column, connection_column = st.columns([2.3, 0.7, 1.1])
+upload_column, sample_column, layout_column, connection_column = st.columns(
+    [1.9, 1.0, 0.6, 1.0]
+)
 
 with upload_column:
     uploaded = st.file_uploader(
@@ -945,6 +822,14 @@ with upload_column:
         type=("npy", "tif", "tiff"),
         label_visibility="collapsed",
         help="A 13-band .npy array or GeoTIFF in the training band order.",
+    )
+
+with sample_column:
+    sample_choice = st.selectbox(
+        "Try a sample",
+        options=[NO_SAMPLE] + _sample_names(),
+        key="sample_pick",
+        help="Score one of the real Sentinel-2 tiles in samples/ without uploading a file.",
     )
 
 with layout_column:
@@ -960,12 +845,32 @@ with connection_column:
 analysis = None
 error_text = None
 
-if uploaded is not None:
+input_name = None
+input_bytes = None
+input_source = None
+offset_removed = False
+
+if sample_choice and sample_choice != NO_SAMPLE:
+    sample_path = SAMPLES_DIR / f"{sample_choice}.npy"
+    if sample_path.is_file():
+        input_bytes = sample_path.read_bytes()
+        input_name = f"{sample_choice}.npy"
+        input_source = "sample"
+        layout = "CHW"
+elif uploaded is not None:
+    input_bytes = uploaded.getvalue()
+    input_name = uploaded.name
+    input_source = "upload"
+    if uploaded.name.lower().endswith((".tif", ".tiff")):
+        try:
+            input_bytes = convert_multispectral_tiff_to_npy(input_bytes)
+        except ValueError as exc:
+            error_text = f"Could not process the uploaded input: {exc}"
+        layout = "CHW"
+
+if input_bytes is not None and error_text is None:
     try:
-        file_bytes = uploaded.getvalue()
-        if uploaded.name.lower().endswith((".tif", ".tiff")):
-            file_bytes = convert_multispectral_tiff_to_npy(file_bytes)
-            layout = "CHW"
+        file_bytes = input_bytes
         image = np.load(io.BytesIO(file_bytes), allow_pickle=False)
         if not isinstance(image, np.ndarray):
             raise ValueError("Upload a single NumPy .npy array, not an archive.")
@@ -980,12 +885,15 @@ if uploaded is not None:
             raise ValueError("The array contains negative values.")
         if not model_available:
             raise ValueError(status_detail or "The prediction model is unavailable.")
+        file_bytes, offset_removed = _remove_baseline_offset(file_bytes, image, layout)
         analysis = _analyse(api_url, file_bytes, layout)
-        analysis["filename"] = uploaded.name
+        analysis["filename"] = input_name
         analysis["meta"] = (
             f"{image.shape[0] if layout == 'CHW' else image.shape[2]} bands · "
             f"{len(file_bytes) / 1024:.0f} KB"
         )
+        analysis["source"] = input_source
+        analysis["offset_removed"] = offset_removed
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
         error_text = f"Prediction request failed ({exc.code}): {detail}"
@@ -1073,8 +981,12 @@ else:
             model_label,
             accuracy=model_evaluation,
             ood=analysis.get("ood"),
+            offset_removed=analysis.get("offset_removed"),
         )
     )
+
+    if analysis.get("source") == "sample":
+        _markdown(_reveal_html(analysis["filename"], prediction))
 
     if analysis.get("ood") and analysis["ood"].get("flagged"):
         _markdown(_ood_card_html(analysis["ood"]))
