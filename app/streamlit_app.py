@@ -147,7 +147,6 @@ def _connection_notice(title, detail):
 NO_SAMPLE = "— pick a sample —"
 
 
-@st.cache_data(show_spinner=False)
 def _sample_manifest():
     try:
         return json.loads(SAMPLES_MANIFEST.read_text(encoding="utf-8"))
