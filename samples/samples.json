@@ -6,7 +6,8 @@
   "lon": 30.72,
   "date": "2026-11-18",
   "pred": "SeaLake",
-  "confidence": 1.0
+  "confidence": 1.0,
+  "harmonized": true
  },
  "sample_02": {
   "label": "water",
@@ -15,7 +16,8 @@
   "lon": 30.25,
   "date": "2026-11-18",
   "pred": "SeaLake",
-  "confidence": 0.903
+  "confidence": 0.903,
+  "harmonized": true
  },
  "sample_03": {
   "label": "water",
@@ -24,7 +26,8 @@
   "lon": 30.37,
   "date": "2026-11-18",
   "pred": "SeaLake",
-  "confidence": 0.927
+  "confidence": 0.927,
+  "harmonized": true
  },
  "sample_04": {
   "label": "water",
@@ -33,7 +36,8 @@
   "lon": 31.23,
   "date": "2026-11-18",
   "pred": "River",
-  "confidence": 0.895
+  "confidence": 0.895,
+  "harmonized": true
  },
  "sample_05": {
   "label": "cropland",
@@ -42,7 +46,8 @@
   "lon": 31.05,
   "date": "2026-09-27",
   "pred": "Pasture",
-  "confidence": 0.581
+  "confidence": 0.581,
+  "harmonized": true
  },
  "sample_06": {
   "label": "cropland",
@@ -51,7 +56,8 @@
   "lon": 31.28,
   "date": "2026-09-27",
   "pred": "PermanentCrop",
-  "confidence": 0.582
+  "confidence": 0.582,
+  "harmonized": true
  },
  "sample_07": {
   "label": "cropland",
@@ -60,7 +66,8 @@
   "lon": 31.42,
   "date": "2026-09-14",
   "pred": "Industrial",
-  "confidence": 0.372
+  "confidence": 0.372,
+  "harmonized": true
  },
  "sample_08": {
   "label": "cropland",
@@ -69,7 +76,8 @@
   "lon": 31.1,
   "date": "2026-10-24",
   "pred": "Highway",
-  "confidence": 0.938
+  "confidence": 0.938,
+  "harmonized": true
  },
  "sample_09": {
   "label": "built-up",
@@ -78,7 +86,8 @@
   "lon": 31.0,
   "date": "2026-09-27",
   "pred": "Residential",
-  "confidence": 0.998
+  "confidence": 0.998,
+  "harmonized": true
  },
  "sample_10": {
   "label": "built-up",
@@ -87,7 +96,8 @@
   "lon": 31.25,
   "date": "2026-11-18",
   "pred": "Residential",
-  "confidence": 1.0
+  "confidence": 1.0,
+  "harmonized": true
  },
  "sample_11": {
   "label": "built-up",
@@ -96,7 +106,8 @@
   "lon": 29.92,
   "date": "2026-11-18",
   "pred": "Residential",
-  "confidence": 0.708
+  "confidence": 0.708,
+  "harmonized": true
  },
  "sample_12": {
   "label": "bare ground / desert",
@@ -105,7 +116,8 @@
   "lon": 29.6,
   "date": "2026-10-12",
   "pred": "AnnualCrop",
-  "confidence": 0.98
+  "confidence": 0.98,
+  "harmonized": true
  },
  "sample_13": {
   "label": "bare ground / desert",
@@ -114,7 +126,8 @@
   "lon": 30.45,
   "date": "2026-11-11",
   "pred": "AnnualCrop",
-  "confidence": 0.997
+  "confidence": 0.997,
+  "harmonized": true
  },
  "sample_14": {
   "label": "bare ground / desert",
@@ -123,7 +136,8 @@
   "lon": 29.75,
   "date": "2026-10-12",
   "pred": "AnnualCrop",
-  "confidence": 0.975
+  "confidence": 0.975,
+  "harmonized": true
  },
  "sample_15": {
   "label": "trees / orchards",
@@ -132,7 +146,8 @@
   "lon": 30.6,
   "date": "2026-11-18",
   "pred": "Highway",
-  "confidence": 0.392
+  "confidence": 0.392,
+  "harmonized": true
  },
  "sample_16": {
   "label": "trees / orchards",
@@ -141,6 +156,7 @@
   "lon": 30.5,
   "date": "2026-09-17",
   "pred": "PermanentCrop",
-  "confidence": 0.986
+  "confidence": 0.986,
+  "harmonized": true
  }
 }

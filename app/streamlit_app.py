@@ -164,27 +164,74 @@ def _sample_names():
     return []
 
 
-def _remove_baseline_offset(file_bytes, image, layout):
-    """Drop the +1000 DN offset that Sentinel-2 baseline 04.00 and later carry.
+BASELINE_PATTERN = re.compile(rb"PROCESSING_BASELINE[^0-9]{0,6}(\d{2}\.\d{2})", re.IGNORECASE)
 
-    The training tiles predate that baseline, so a raw recent tile would reach
-    the model a thousand DN brighter in every band. The offset is detected on
-    the cirrus band, which sits near zero once it is removed and near 1000 while
-    it is still in: that keeps the correction off tiles that do not need it.
+OFFSET_MODES = {
+    "auto": "Auto (product metadata)",
+    "none": "None (already harmonized)",
+    "subtract": "Subtract 1000 DN (raw baseline 04.00+)",
+}
+
+
+def _baseline_from_metadata(file_bytes):
+    """The processing baseline the file itself declares, when it declares one.
+
+    Sentinel-2 products carry PROCESSING_BASELINE in their metadata; a GeoTIFF
+    converted from a SAFE granule usually keeps it in its GDAL metadata or image
+    description, and a bare .npy never does. Nothing is guessed from the pixels.
     """
+    match = BASELINE_PATTERN.search(file_bytes)
+    if not match:
+        return None
+    try:
+        return float(match.group(1))
+    except ValueError:
+        return None
+
+
+def _sample_baseline(name):
+    """Provenance of a bundled sample, from the manifest that documents it."""
+    entry = _sample_manifest().get(name or "", {})
+    return 0.0 if entry.get("harmonized") else None
+
+
+def _apply_offset(file_bytes, image, layout, mode, baseline):
+    """Return (bytes, applied, note).
+
+    The +1000 DN radiometric offset only exists in products from processing
+    baseline 04.00 onwards, so it is decided from the product's own baseline,
+    never from the pixel values: a tile that is already harmonized, or one whose
+    cirrus band is legitimately bright, must not be shifted by a guess.
+    """
+    if mode == "none":
+        return file_bytes, False, "DN offset: none (declared already harmonized)."
+    if mode == "subtract":
+        pass
+    elif baseline is None:
+        return file_bytes, False, (
+            "DN offset not applied: no processing-baseline metadata in this file. "
+            "If it is a raw baseline 04.00+ product, set the DN offset to "
+            "\u201cSubtract 1000 DN\u201d."
+        )
+    elif baseline < 4.0:
+        return file_bytes, False, f"DN offset: none (product baseline {baseline:.2f})."
+
     array = np.asarray(image, dtype=np.float32)
     if layout == "HWC":
         array = np.transpose(array, (2, 0, 1))
     if array.ndim != 3 or array.shape[0] != 13 or float(array.max()) <= 1.0:
-        return file_bytes, False
-    if float(np.median(array[9])) <= 200.0:
-        return file_bytes, False
+        return file_bytes, False, "DN offset: none (values are already 0-1 reflectance)."
     fixed = np.clip(array - 1000.0, 0.0, None)
     if layout == "HWC":
         fixed = np.transpose(fixed, (1, 2, 0))
     buffer = io.BytesIO()
     np.save(buffer, np.ascontiguousarray(fixed, dtype=np.float32))
-    return buffer.getvalue(), True
+    source = (
+        f"product baseline {baseline:.2f}"
+        if baseline is not None
+        else "declared raw baseline 04.00+"
+    )
+    return buffer.getvalue(), True, f"DN offset: 1000 DN removed ({source})."
 
 
 def _reveal_html(filename, prediction):
@@ -543,7 +590,7 @@ def _logo_markup():
 
 
 def _hero_html(prediction, preview, filename, meta, threshold, latency, model_label,
-               accuracy=None, ood=None, offset_removed=False):
+               accuracy=None, ood=None, offset_removed=False, offset_note=None):
     predicted = prediction["predicted_class"]
     confidence = float(prediction["confidence"])
     above = confidence >= threshold
@@ -563,10 +610,9 @@ def _hero_html(prediction, preview, filename, meta, threshold, latency, model_la
         else ""
     )
     offset_chip = (
-        '<div class="c2">baseline 04.00+ offset removed (1000 DN)</div>'
-        if offset_removed
-        else ""
+        '<div class="c2">1000 DN offset removed</div>' if offset_removed else ""
     )
+    offset_line = f'<div class="line">{offset_note}</div>' if offset_note else ""
     mode = prediction.get("model_mode", "flat")
     mode_text = model_label
     route = ""
@@ -596,6 +642,7 @@ def _hero_html(prediction, preview, filename, meta, threshold, latency, model_la
     <div class="line">Confidence <b>{_percent(confidence)}</b>{accuracy_text}</div>
     <div class="line">one tile, one label, ten class scores</div>
     {route}
+    {offset_line}
     {_meter_html(confidence, threshold)}
     <div class="chips">
       {chip}
@@ -812,8 +859,8 @@ elif not model_available:
         )
     )
 
-upload_column, sample_column, layout_column, connection_column = st.columns(
-    [1.9, 1.0, 0.6, 1.0]
+upload_column, sample_column, layout_column, offset_column, connection_column = st.columns(
+    [1.7, 0.95, 0.5, 1.05, 0.9]
 )
 
 with upload_column:
@@ -839,6 +886,18 @@ with layout_column:
         help="Array layout for .npy uploads. GeoTIFF files are always CHW.",
     )
 
+with offset_column:
+    offset_mode = st.selectbox(
+        "DN offset",
+        options=list(OFFSET_MODES),
+        format_func=lambda key: OFFSET_MODES[key],
+        help=(
+            "Sentinel-2 products from processing baseline 04.00 (25 Jan 2022) carry "
+            "+1000 DN. Auto reads the baseline from the file's own metadata and "
+            "never guesses from pixel values."
+        ),
+    )
+
 with connection_column:
     api_url = st.text_input("API URL", value=api_url).rstrip("/")
 
@@ -847,6 +906,7 @@ error_text = None
 
 input_name = None
 input_bytes = None
+product_bytes = None
 input_source = None
 offset_removed = False
 
@@ -854,11 +914,13 @@ if sample_choice and sample_choice != NO_SAMPLE:
     sample_path = SAMPLES_DIR / f"{sample_choice}.npy"
     if sample_path.is_file():
         input_bytes = sample_path.read_bytes()
+        product_bytes = input_bytes
         input_name = f"{sample_choice}.npy"
         input_source = "sample"
         layout = "CHW"
 elif uploaded is not None:
     input_bytes = uploaded.getvalue()
+    product_bytes = input_bytes          # keep the original file for its metadata
     input_name = uploaded.name
     input_source = "upload"
     if uploaded.name.lower().endswith((".tif", ".tiff")):
@@ -885,7 +947,13 @@ if input_bytes is not None and error_text is None:
             raise ValueError("The array contains negative values.")
         if not model_available:
             raise ValueError(status_detail or "The prediction model is unavailable.")
-        file_bytes, offset_removed = _remove_baseline_offset(file_bytes, image, layout)
+        provenance = (
+            _sample_baseline(Path(input_name).stem) if input_source == "sample"
+            else _baseline_from_metadata(product_bytes)
+        )
+        file_bytes, offset_removed, offset_note = _apply_offset(
+            file_bytes, image, layout, offset_mode, provenance
+        )
         analysis = _analyse(api_url, file_bytes, layout)
         analysis["filename"] = input_name
         analysis["meta"] = (
@@ -894,6 +962,7 @@ if input_bytes is not None and error_text is None:
         )
         analysis["source"] = input_source
         analysis["offset_removed"] = offset_removed
+        analysis["offset_note"] = offset_note
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
         error_text = f"Prediction request failed ({exc.code}): {detail}"
@@ -982,6 +1051,7 @@ else:
             accuracy=model_evaluation,
             ood=analysis.get("ood"),
             offset_removed=analysis.get("offset_removed"),
+            offset_note=analysis.get("offset_note"),
         )
     )
 

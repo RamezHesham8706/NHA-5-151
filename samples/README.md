@@ -23,6 +23,11 @@ Total size of the folder: **2.7 MB** (limit 20 MB).
   the offset is subtracted here to put these tiles in the same units. Without that step the
   model sees band values hundreds of standard deviations away from anything it was trained
   on and answers `Industrial` with probability 1.000 for every tile.
+- **The app does not guess this.** It reads the processing baseline from the file's own
+  product metadata when the file carries one (a GeoTIFF converted from a SAFE granule keeps
+  it in its image description); when there is none it leaves the values untouched, says so
+  on the page, and lets the uploader declare the tile raw with the **DN offset** control.
+  These sixteen samples are already harmonized and are marked as such in `samples.json`.
 - **Product level: L1C (top-of-atmosphere).** EuroSAT is built from Sentinel-2 L1C, and the
   scaler shipped with this project (`outputs/pca/phase1/scaler.pkl`) matches TOA
   brightness, not surface reflectance: on L2A the same tiles come out darker and the
