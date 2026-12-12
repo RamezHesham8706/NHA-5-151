@@ -44,6 +44,11 @@ NIGHT = dict(
     bar="#C7D2CB",
     shadow="0 24px 60px -46px rgba(0,0,0,0.95)",
     field_ink="#F4FBF7",
+    band="#0A1119",
+    field_bg="#0F1822",
+    field_line="rgba(255,255,255,0.16)",
+    field_text="#F2F8FC",
+    field_ph="#9FB2C0",
     sky="linear-gradient(180deg,#05080F 0%,#061110 58%,#071A16 100%)",
     stars=True,
     sun=False,
@@ -82,6 +87,11 @@ DAY = dict(
     bar="#C3D3CB",
     shadow="0 20px 44px -38px rgba(22,36,31,0.45)",
     field_ink="#12201B",
+    band="#FFFDF8",
+    field_bg="#FFFFFF",
+    field_line="#DCD3C1",
+    field_text="#16241F",
+    field_ph="#5A6A63",
     sky="linear-gradient(180deg,#E9F1F5 0%,#F4EFE4 52%,#F1EADA 100%)",
     stars=False,
     sun=True,
@@ -401,6 +411,65 @@ div[data-testid="stWidgetLabel"] p { font-size: 10px; letter-spacing: .12em;
   color: inherit !important; }
 /* sample picker */
 .st-key-sample_pick div[data-baseweb="select"] > div { min-height: 40px; }
+/* control band: one surface with the page, follows the active theme */
+.st-key-controlband {
+  background: $band !important;
+  border: 1px solid $hair;
+  border-radius: 16px;
+  padding: 10px 12px 4px;
+  box-shadow: $shadow;
+}
+.st-key-controlband [data-testid="stWidgetLabel"] p { color: $ink2 !important; }
+.st-key-controlband [data-testid="stWidgetLabel"] svg { color: $ink3 !important; fill: $ink3 !important; }
+.st-key-controlband [data-testid="stFileUploaderDropzone"] {
+  background: $field_bg !important;
+  border: 1px dashed $field_line !important;
+  border-radius: 12px;
+  padding: 6px 10px;
+}
+.st-key-controlband [data-testid="stFileUploaderDropzone"]:hover {
+  border-color: $canopy !important;
+}
+.st-key-controlband [data-testid="stFileUploaderDropzoneInstructions"] * {
+  color: $field_ph !important;
+}
+.st-key-controlband [data-testid="stFileUploaderDropzoneInstructions"]::before {
+  color: $field_text !important;
+}
+.st-key-controlband [data-testid="stFileChip"] { background: $panel_soft !important; }
+.st-key-controlband [data-testid="stFileChip"] * { color: $field_text !important; }
+.st-key-controlband [data-testid="stSelectbox"] [class*="react-aria-ComboBox"] > div {
+  background: $field_bg !important;
+  border: 1px solid $field_line !important;
+  border-radius: 10px;
+  color: $field_text !important;
+}
+.st-key-controlband [data-testid="stSelectbox"] [class*="react-aria-ComboBox"] input,
+.st-key-controlband [data-testid="stSelectbox"] [class*="react-aria-ComboBox"] button,
+.st-key-controlband [data-testid="stSelectbox"] [class*="react-aria-ComboBox"] span {
+  color: $field_text !important;
+  background: transparent !important;
+}
+.st-key-controlband [data-testid="stSelectbox"] [class*="react-aria-ComboBox"] svg {
+  fill: $ink2 !important;
+  color: $ink2 !important;
+}
+[data-testid="stSelectboxVirtualDropdown"], [role="listbox"] {
+  background: $popover !important;
+  border: 1px solid $hair !important;
+}
+[role="option"] { color: $ink !important; }
+[role="option"]:hover, [role="option"][aria-selected="true"] { background: $chip !important; }
+.st-key-controlband [data-testid="stTextInput"] input {
+  background: $field_bg !important;
+  border: 1px solid $field_line !important;
+  color: $field_text !important;
+  -webkit-text-fill-color: $field_text !important;
+}
+.st-key-controlband [data-testid="stTextInput"] input::placeholder {
+  color: $field_ph !important;
+  opacity: 1 !important;
+}
 </style>
 """)
 

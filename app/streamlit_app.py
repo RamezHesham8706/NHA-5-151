@@ -860,47 +860,48 @@ elif not model_available:
         )
     )
 
-upload_column, sample_column, layout_column, offset_column, connection_column = st.columns(
-    [1.7, 0.95, 0.5, 1.05, 0.9]
-)
-
-with upload_column:
-    uploaded = st.file_uploader(
-        "Tile",
-        type=("npy", "tif", "tiff"),
-        label_visibility="collapsed",
-        help="A 13-band .npy array or GeoTIFF in the training band order.",
+with st.container(key="controlband"):
+    upload_column, sample_column, layout_column, offset_column, connection_column = st.columns(
+        [1.7, 0.95, 0.5, 1.05, 0.9]
     )
 
-with sample_column:
-    sample_choice = st.selectbox(
-        "Try a sample",
-        options=[NO_SAMPLE] + _sample_names(),
-        key="sample_pick",
-        help="Score one of the real Sentinel-2 tiles in samples/ without uploading a file.",
-    )
+    with upload_column:
+        uploaded = st.file_uploader(
+            "Tile",
+            type=("npy", "tif", "tiff"),
+            label_visibility="collapsed",
+            help="A 13-band .npy array or GeoTIFF in the training band order.",
+        )
 
-with layout_column:
-    layout = st.selectbox(
-        "Layout",
-        options=("CHW", "HWC"),
-        help="Array layout for .npy uploads. GeoTIFF files are always CHW.",
-    )
+    with sample_column:
+        sample_choice = st.selectbox(
+            "Try a sample",
+            options=[NO_SAMPLE] + _sample_names(),
+            key="sample_pick",
+            help="Score one of the real Sentinel-2 tiles in samples/ without uploading a file.",
+        )
 
-with offset_column:
-    offset_mode = st.selectbox(
-        "DN offset",
-        options=list(OFFSET_MODES),
-        format_func=lambda key: OFFSET_MODES[key],
-        help=(
-            "Sentinel-2 products from processing baseline 04.00 (25 Jan 2022) carry "
-            "+1000 DN. Auto reads the baseline from the file's own metadata and "
-            "never guesses from pixel values."
-        ),
-    )
+    with layout_column:
+        layout = st.selectbox(
+            "Layout",
+            options=("CHW", "HWC"),
+            help="Array layout for .npy uploads. GeoTIFF files are always CHW.",
+        )
 
-with connection_column:
-    api_url = st.text_input("API URL", value=api_url).rstrip("/")
+    with offset_column:
+        offset_mode = st.selectbox(
+            "DN offset",
+            options=list(OFFSET_MODES),
+            format_func=lambda key: OFFSET_MODES[key],
+            help=(
+                "Sentinel-2 products from processing baseline 04.00 (25 Jan 2022) carry "
+                "+1000 DN. Auto reads the baseline from the file's own metadata and "
+                "never guesses from pixel values."
+            ),
+        )
+
+    with connection_column:
+        api_url = st.text_input("API URL", value=api_url).rstrip("/")
 
 analysis = None
 error_text = None
