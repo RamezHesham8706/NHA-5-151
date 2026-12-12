@@ -192,10 +192,10 @@ def _baseline_from_metadata(file_bytes):
 def _sample_baseline(name):
     """Provenance of a bundled sample, from the manifest that documents it."""
     entry = _sample_manifest().get(name or "", {})
-    return 0.0 if entry.get("harmonized") else None
+    return ("manifest", 0.0) if entry.get("harmonized") else (None, None)
 
 
-def _apply_offset(file_bytes, image, layout, mode, baseline):
+def _apply_offset(file_bytes, image, layout, mode, baseline, source=None):
     """Return (bytes, applied, note).
 
     The +1000 DN radiometric offset only exists in products from processing
@@ -213,8 +213,10 @@ def _apply_offset(file_bytes, image, layout, mode, baseline):
             "If it is a raw baseline 04.00+ product, set the DN offset to "
             "\u201cSubtract 1000 DN\u201d."
         )
+    elif source == "manifest":
+        return file_bytes, False, "DN offset: none (bundled sample, already harmonized)."
     elif baseline < 4.0:
-        return file_bytes, False, f"DN offset: none (product baseline {baseline:.2f})."
+        return file_bytes, False, f"DN offset: none (processing baseline {baseline:.2f})."
 
     array = np.asarray(image, dtype=np.float32)
     if layout == "HWC":
@@ -226,12 +228,12 @@ def _apply_offset(file_bytes, image, layout, mode, baseline):
         fixed = np.transpose(fixed, (1, 2, 0))
     buffer = io.BytesIO()
     np.save(buffer, np.ascontiguousarray(fixed, dtype=np.float32))
-    source = (
-        f"product baseline {baseline:.2f}"
+    detail = (
+        f"processing baseline {baseline:.2f}"
         if baseline is not None
         else "declared raw baseline 04.00+"
     )
-    return buffer.getvalue(), True, f"DN offset: 1000 DN removed ({source})."
+    return buffer.getvalue(), True, f"DN offset: 1000 DN removed ({detail})."
 
 
 def _reveal_html(filename, prediction):
@@ -947,12 +949,12 @@ if input_bytes is not None and error_text is None:
             raise ValueError("The array contains negative values.")
         if not model_available:
             raise ValueError(status_detail or "The prediction model is unavailable.")
-        provenance = (
-            _sample_baseline(Path(input_name).stem) if input_source == "sample"
-            else _baseline_from_metadata(product_bytes)
-        )
+        if input_source == "sample":
+            provenance_source, provenance = _sample_baseline(Path(input_name).stem)
+        else:
+            provenance_source, provenance = "metadata", _baseline_from_metadata(product_bytes)
         file_bytes, offset_removed, offset_note = _apply_offset(
-            file_bytes, image, layout, offset_mode, provenance
+            file_bytes, image, layout, offset_mode, provenance, provenance_source
         )
         analysis = _analyse(api_url, file_bytes, layout)
         analysis["filename"] = input_name
