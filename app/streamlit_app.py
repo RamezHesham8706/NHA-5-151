@@ -15,6 +15,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from html import escape
 from pathlib import Path
 
 import numpy as np
@@ -258,6 +259,24 @@ def _reveal_html(filename, prediction):
 """
 
 
+def _reveal_upload_html(filename, prediction):
+    """For an uploaded tile: no reference reading, so nothing to compare it to."""
+    name = escape(Path(filename).stem)
+    called = prediction["predicted_class"]
+    confidence = float(prediction["confidence"])
+    return f"""
+<div class="card reveal">
+  <div><div class="k">SAMPLE</div><div class="v">{name}</div></div>
+  <div class="sep"></div>
+  <div><div class="k">OUR READING</div><div class="v">no reference label</div></div>
+  <div class="sep"></div>
+  <div><div class="k">MODEL SAID</div>
+    <div class="v">{called} · {confidence * 100:.0f}%</div></div>
+  <div class="note">your own file · no reference reading, so there is nothing to compare it against</div>
+</div>
+"""
+
+
 def _valid_shape(image, layout):
     if layout == "CHW":
         return image.shape == (13, 64, 64)
@@ -308,9 +327,8 @@ def _preview_uri(image_chw):
     return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
-@st.cache_data(show_spinner=False, max_entries=16)
 def _analyse(api_url, file_bytes, layout):
-    """One predict call per uploaded tile, then cached."""
+    """One predict call per tile the page scores, never a cached replay."""
     payload = {
         "image_base64": base64.b64encode(file_bytes).decode("ascii"),
         "layout": layout,
@@ -866,18 +884,32 @@ with st.container(key="controlband"):
     )
 
     with upload_column:
+        def _clear_sample_pick():
+            # The file the visitor just loaded is the input they want scored.
+            st.session_state["sample_pick"] = NO_SAMPLE
+
+        # The uploader's own state is read-only, so a new key is what empties it.
+        upload_nonce = st.session_state.get("upload_nonce", 0)
         uploaded = st.file_uploader(
             "Tile",
             type=("npy", "tif", "tiff"),
             label_visibility="collapsed",
+            key=f"tile_upload_{upload_nonce}",
+            on_change=_clear_sample_pick,
             help="A 13-band .npy array or GeoTIFF in the training band order.",
         )
 
     with sample_column:
+        def _clear_upload():
+            # Picking a sample drops the file, so the picker never claims a
+            # sample while an older file is still the one being scored.
+            st.session_state["upload_nonce"] = st.session_state.get("upload_nonce", 0) + 1
+
         sample_choice = st.selectbox(
             "Try a sample",
             options=[NO_SAMPLE] + _sample_names(),
             key="sample_pick",
+            on_change=_clear_upload,
             help="Score one of the real Sentinel-2 tiles in samples/ without uploading a file.",
         )
 
@@ -912,15 +944,7 @@ product_bytes = None
 input_source = None
 offset_removed = False
 
-if sample_choice and sample_choice != NO_SAMPLE:
-    sample_path = SAMPLES_DIR / f"{sample_choice}.npy"
-    if sample_path.is_file():
-        input_bytes = sample_path.read_bytes()
-        product_bytes = input_bytes
-        input_name = f"{sample_choice}.npy"
-        input_source = "sample"
-        layout = "CHW"
-elif uploaded is not None:
+if uploaded is not None:
     input_bytes = uploaded.getvalue()
     product_bytes = input_bytes          # keep the original file for its metadata
     input_name = uploaded.name
@@ -930,6 +954,14 @@ elif uploaded is not None:
             input_bytes = convert_multispectral_tiff_to_npy(input_bytes)
         except ValueError as exc:
             error_text = f"Could not process the uploaded input: {exc}"
+        layout = "CHW"
+elif sample_choice and sample_choice != NO_SAMPLE:
+    sample_path = SAMPLES_DIR / f"{sample_choice}.npy"
+    if sample_path.is_file():
+        input_bytes = sample_path.read_bytes()
+        product_bytes = input_bytes
+        input_name = f"{sample_choice}.npy"
+        input_source = "sample"
         layout = "CHW"
 
 if input_bytes is not None and error_text is None:
@@ -1059,6 +1091,8 @@ else:
 
     if analysis.get("source") == "sample":
         _markdown(_reveal_html(analysis["filename"], prediction))
+    elif analysis.get("source") == "upload":
+        _markdown(_reveal_upload_html(analysis["filename"], prediction))
 
     if analysis.get("ood") and analysis["ood"].get("flagged"):
         _markdown(_ood_card_html(analysis["ood"]))
